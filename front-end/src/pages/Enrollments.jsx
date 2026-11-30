@@ -2,6 +2,11 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, errorText } from "../csrf";
 
+// The term of a class section, e.g. "2026-2027|2nd"
+const termOf = (c) => c.school_year + "|" + c.semester;
+
+// ENROLLMENTS (registrar): enroll one student in several subjects of ONE term at once
+// (official right away), and drop or re-enroll a subject.
 export default function Enrollments() {
   // /enrollments (list), /enrollments?new=1 (enroll form)
   const [params, setParams] = useSearchParams();
@@ -10,7 +15,7 @@ export default function Enrollments() {
   const [enrollments, setEnrollments] = useState([]);
   const [students, setStudents] = useState([]);
   const [sections, setSections] = useState([]);
-  const [form, setForm] = useState({ student_id: "", class_section_id: "" });
+  const [form, setForm] = useState({ student_id: "", term: "", class_section_ids: [] });
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -40,7 +45,7 @@ export default function Enrollments() {
 
   function openForm() {
     clearNotices();
-    setForm({ student_id: "", class_section_id: "" });
+    setForm({ student_id: "", term: "", class_section_ids: [] });
     setParams({ new: 1 });
   }
 
@@ -53,14 +58,29 @@ export default function Enrollments() {
     setForm({ ...form, [e.target.name]: e.target.value });
   }
 
-  // Enroll a student in a section
+  // Changing the term clears the ticked subjects (they must all be in one term)
+  function changeTerm(e) {
+    setForm({ ...form, term: e.target.value, class_section_ids: [] });
+  }
+
+  function toggle(id) {
+    const ids = form.class_section_ids.includes(id)
+      ? form.class_section_ids.filter((x) => x !== id)
+      : [...form.class_section_ids, id];
+    setForm({ ...form, class_section_ids: ids });
+  }
+
+  // Enroll a student in the ticked subjects
   async function enroll(e) {
     e.preventDefault();
     clearNotices();
     setBusy(true);
 
     try {
-      await api("/enrollments", { method: "POST", body: form });
+      await api("/enrollments", {
+        method: "POST",
+        body: { student_id: form.student_id, class_section_ids: form.class_section_ids },
+      });
       setMessage("Student enrolled.");
       await load();
       setParams({}); // back to the list
@@ -77,7 +97,7 @@ export default function Enrollments() {
     clearNotices();
     try {
       await api("/enrollments/" + en.id, { method: "PUT", body: { status } });
-      setMessage(status === "dropped" ? "Student dropped." : "Student re-enrolled.");
+      setMessage(status === "dropped" ? "Subject dropped." : "Subject re-enrolled.");
       await load();
     } catch (err) {
       setError(errorText(err));
@@ -86,6 +106,13 @@ export default function Enrollments() {
 
   // ---------- Page 2: the enroll form ----------
   if (showForm) {
+    const terms = [...new Set(sections.map(termOf))];
+    const termSections = sections.filter((c) => termOf(c) === form.term);
+    const student = students.find((s) => String(s.id) === String(form.student_id));
+    const units = termSections
+      .filter((c) => form.class_section_ids.includes(c.id))
+      .reduce((sum, c) => sum + (c.subject?.units || 0), 0);
+
     return (
       <div>
         <div className="page-head">
@@ -111,19 +138,39 @@ export default function Enrollments() {
           </div>
 
           <div className="field">
-            <label>Class section</label>
-            <select name="class_section_id" value={form.class_section_id} onChange={change} required>
-              <option value="">Choose a class section</option>
-              {sections.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.subject.code}-{c.section_name} ({c.school_year} {c.semester}) {c.enrolled_count}/{c.max_students} seats
+            <label>Term</label>
+            <select name="term" value={form.term} onChange={changeTerm} required>
+              <option value="">Choose a term</option>
+              {terms.map((t) => (
+                <option key={t} value={t}>
+                  {t.replace("|", " ")}
                 </option>
               ))}
             </select>
           </div>
 
+          {form.term && (
+            <div className="field">
+              <label>
+                Subjects ({units}
+                {student ? " / " + student.max_units : ""} units)
+              </label>
+              {termSections.map((c) => (
+                <label key={c.id} style={{ display: "block", fontWeight: "normal" }}>
+                  <input
+                    type="checkbox"
+                    checked={form.class_section_ids.includes(c.id)}
+                    onChange={() => toggle(c.id)}
+                  />{" "}
+                  {c.subject.code}-{c.section_name} {c.subject.title} ({c.subject.units} units) {c.schedule}{" "}
+                  {c.enrolled_count}/{c.max_students} seats
+                </label>
+              ))}
+            </div>
+          )}
+
           <div className="actions">
-            <button type="submit" disabled={busy}>
+            <button type="submit" disabled={busy || form.class_section_ids.length === 0}>
               {busy ? "Enrolling..." : "Enroll"}
             </button>
             <button type="button" className="light" onClick={back}>
@@ -199,8 +246,8 @@ export default function Enrollments() {
                         Re-enroll
                       </button>
                     )}
-                    {/* A student request is handled on the Approvals page */}
-                    {en.status !== "enrolled" && en.status !== "dropped" && <Link to="/approvals">Approvals</Link>}
+                    {/* Part of a student's term request: it is handled on the Approvals page */}
+                    {en.status === "pending" && <Link to="/approvals">Approvals</Link>}
                   </td>
                 </tr>
               ))}

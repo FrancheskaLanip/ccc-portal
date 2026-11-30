@@ -11,6 +11,7 @@ const STEPS = {
 };
 
 // APPROVALS: dean -> president -> registrar. Each role only sees its own step.
+// One row = one student's request for one term; it is approved or rejected as a whole.
 export default function Approvals() {
   // /approvals (list), /approvals?edit=ID (decision form)
   const [params, setParams] = useSearchParams();
@@ -58,7 +59,7 @@ export default function Approvals() {
 
   // Approve or reject (a rejection needs a remark)
   async function decide(action) {
-    if (action === "reject" && !window.confirm("Reject this request?")) return;
+    if (action === "reject" && !window.confirm("Reject this whole request?")) return;
     clearNotices();
     setBusy(true);
     try {
@@ -90,7 +91,6 @@ export default function Approvals() {
     }
 
     const s = current.student;
-    const c = current.class_section;
     return (
       <div>
         <div className="page-head">
@@ -111,20 +111,14 @@ export default function Approvals() {
               </dd>
             </div>
             <div>
-              <dt>Subject</dt>
-              <dd>
-                {c.subject.code} - {c.subject.title} ({c.subject.units} units)
-              </dd>
+              <dt>Term</dt>
+              <dd>{current.term}</dd>
             </div>
             <div>
-              <dt>Section</dt>
+              <dt>Units</dt>
               <dd>
-                {c.section_name}, {c.school_year} {c.semester}, {c.schedule}
+                {current.total_units} of {s.max_units} maximum
               </dd>
-            </div>
-            <div>
-              <dt>Faculty</dt>
-              <dd>{c.faculty?.name}</dd>
             </div>
             {current.dean && (
               <div>
@@ -144,6 +138,33 @@ export default function Approvals() {
             </div>
           </dl>
         </section>
+
+        <div className="table-wrap" style={{ marginTop: 18 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Subject</th>
+                <th>Units</th>
+                <th>Section</th>
+                <th>Schedule</th>
+                <th>Faculty</th>
+              </tr>
+            </thead>
+            <tbody>
+              {current.enrollments.map((e) => (
+                <tr key={e.id}>
+                  <td>
+                    {e.class_section.subject.code} - {e.class_section.subject.title}
+                  </td>
+                  <td>{e.class_section.subject.units}</td>
+                  <td>{e.class_section.section_name}</td>
+                  <td>{e.class_section.schedule}</td>
+                  <td>{e.class_section.faculty?.name}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
         <form className="form-panel" style={{ marginTop: 18 }} onSubmit={(e) => e.preventDefault()}>
           <div className="field">
@@ -187,10 +208,9 @@ export default function Approvals() {
               <tr>
                 <th>Student</th>
                 <th>Program</th>
-                <th>Subject</th>
-                <th>Section</th>
                 <th>Term</th>
-                <th>Schedule</th>
+                <th>Subjects</th>
+                <th>Units</th>
                 <th>Remarks</th>
                 <th>Action</th>
               </tr>
@@ -198,7 +218,7 @@ export default function Approvals() {
             <tbody>
               {queue.length === 0 && (
                 <tr>
-                  <td colSpan="8">Nothing is waiting for you.</td>
+                  <td colSpan="7">Nothing is waiting for you.</td>
                 </tr>
               )}
               {queue.map((row) => (
@@ -209,12 +229,9 @@ export default function Approvals() {
                   <td>
                     {row.student.program?.code} {row.student.year_level}
                   </td>
-                  <td>{row.class_section.subject.code}</td>
-                  <td>{row.class_section.section_name}</td>
-                  <td>
-                    {row.class_section.school_year} {row.class_section.semester}
-                  </td>
-                  <td>{row.class_section.schedule}</td>
+                  <td>{row.term}</td>
+                  <td>{row.enrollments.map((e) => e.class_section.subject.code).join(", ")}</td>
+                  <td>{row.total_units}</td>
                   <td>{row.remarks || "-"}</td>
                   <td>
                     <button className="small light" onClick={() => open(row)}>

@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 // CONTROLLER (API version): CRUD for students, answers with JSON for React.
-// A student's schedule and grades are in Api\MyRecordsController.
 class StudentController extends Controller
 {
     // Validation rules shared by store() and update() (DRY: written once)
@@ -29,6 +28,8 @@ class StudentController extends Controller
             'section' => ['nullable', 'string', 'max:10'],
             'contact_number' => ['nullable', 'regex:/^[0-9+\-\s]{7,20}$/'],   // digits, +, - and spaces only
             'enrollment_status' => ['required', Rule::in(['Not Enrolled', 'Pending', 'Enrolled'])],
+            // most units per term (default 23 in the database); the registrar may change it
+            'max_units' => ['sometimes', 'integer', 'between:1,40'],
         ];
     }
 
@@ -49,6 +50,7 @@ class StudentController extends Controller
     {
         return $request->user()->student()->with('program')->first();
     }
+
 
     // CREATE: save a new student and their login account
     public function store(Request $request)

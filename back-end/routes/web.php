@@ -82,16 +82,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/my-schedule', [MyRecordsController::class, 'schedule'])->name('my-schedule');
         Route::get('/my-grades', [MyRecordsController::class, 'grades'])->name('my-grades');
 
-        // My Enrollment (2nd semester onward): request subjects, see the status and remarks
+        // My Enrollment (2nd semester onward): request the subjects of one term, see the status and remarks
         Route::get('/my-enrollment', [SelfEnrollmentController::class, 'index'])->name('self-enrollments.index');
         Route::post('/my-enrollment', [SelfEnrollmentController::class, 'store'])->name('self-enrollments.store');
-        Route::patch('/my-enrollment/{enrollment}/resubmit', [SelfEnrollmentController::class, 'resubmit'])->name('self-enrollments.resubmit');
     });
 
     // Approval queue: dean -> president -> registrar (admin can do the registrar step)
     Route::middleware('role:dean,president,registrar,admin')->group(function () {
         Route::get('/approvals', [ApprovalController::class, 'index'])->name('approvals.index');
-        Route::patch('/approvals/{enrollment}', [ApprovalController::class, 'update'])->name('approvals.update');
+        Route::patch('/approvals/{enrollmentRequest}', [ApprovalController::class, 'update'])->name('approvals.update');
     });
 
     // Faculty only: see my own classes and encode grades
@@ -131,17 +130,16 @@ Route::prefix('api')->group(function () {
             Route::get('/my-schedule', [Api\MyRecordsController::class, 'schedule']);
             Route::get('/my-grades', [Api\MyRecordsController::class, 'grades']);
 
-            // My Enrollment (2nd semester onward): request subjects, see the status and remarks
+            // My Enrollment (2nd semester onward): request the subjects of one term, see the status and remarks
             Route::get('/self-enrollments', [Api\SelfEnrollmentController::class, 'index']);
             Route::get('/self-enrollments/sections', [Api\SelfEnrollmentController::class, 'sections']);
             Route::post('/self-enrollments', [Api\SelfEnrollmentController::class, 'store']);
-            Route::patch('/self-enrollments/{enrollment}/resubmit', [Api\SelfEnrollmentController::class, 'resubmit']);
         });
 
         // Approval queue: dean -> president -> registrar (admin can do the registrar step)
         Route::middleware('role:dean,president,registrar,admin')->group(function () {
             Route::get('/approvals', [Api\ApprovalController::class, 'index']);
-            Route::patch('/approvals/{enrollment}', [Api\ApprovalController::class, 'update']);
+            Route::patch('/approvals/{enrollmentRequest}', [Api\ApprovalController::class, 'update']);
         });
 
         // Faculty only: my classes and grade encoding

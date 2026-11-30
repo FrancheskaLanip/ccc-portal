@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ClassSection;
 use App\Models\Enrollment;
+use App\Models\EnrollmentRequest;
 use App\Models\Grade;
 use Tests\TestCase;
 
@@ -79,20 +80,21 @@ class AccessControlTest extends TestCase
         $this->assertSame(0, $juanRows);
     }
 
-    public function test_maria_cannot_touch_juans_request(): void
+    public function test_maria_cannot_see_juans_request(): void
     {
-        $juan = $this->student('CCC-2026-0001');
         $maria = $this->student('CCC-2026-0002')->user;
 
-        // Juan sends a request
-        $this->actingAs($juan->user)
-            ->postJson('/api/self-enrollments', ['class_section_id' => $this->secondSem('GE103')->id])
-            ->assertCreated();
-        $id = $this->asDb($juan->user, null, fn () => Enrollment::where('status', 'pending')->value('id'));
+        // Juan sends a term request
+        $id = $this->sendRequest('CCC-2026-0001', ['GE103'])->assertCreated()->json('id');
 
-        // Maria cannot see it (route-model binding goes through RLS -> 404)
-        $this->actingAs($maria)->patchJson("/api/self-enrollments/$id/resubmit")->assertNotFound();
-        $this->getJson('/api/self-enrollments')->assertOk()->assertJsonMissing(['id' => $id]);
+        // Maria's list does not have it, and RLS hides it even with a direct query
+        $ids = array_column($this->actingAs($maria)->getJson('/api/self-enrollments')->assertOk()->json(), 'id');
+        $this->assertNotContains($id, $ids);
+        $this->assertSame(0, $this->asDb($maria, null, fn () => EnrollmentRequest::whereKey($id)->count()));
+
+        // Approving it as Maria: route-model binding goes through RLS first, so for her the request
+        // does not exist (404). The role middleware would refuse her anyway (403).
+        $this->actingAs($maria)->patchJson("/api/approvals/$id", ['action' => 'approve'])->assertNotFound();
     }
 
     public function test_student_cannot_open_staff_pages(): void

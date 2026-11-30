@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Models\ClassSection;
 use App\Models\Enrollment;
+use App\Models\EnrollmentRequest;
 use PHPUnit\Framework\TestCase;
 
 // UNIT TESTS: plain PHP logic, no database and no HTTP request.
@@ -21,18 +22,22 @@ class ClassSectionScheduleTest extends TestCase
         $this->assertSame('TBA', (new ClassSection())->schedule);
     }
 
-    public function test_status_label_is_readable(): void
+    public function test_status_label_and_term_are_readable(): void
     {
-        $this->assertSame('Dean recommended', (new Enrollment(['status' => 'dean_recommended']))->status_label);
+        $request = new EnrollmentRequest(['status' => 'dean_recommended', 'school_year' => '2026-2027', 'semester' => '2nd']);
+
+        $this->assertSame('Dean recommended', $request->status_label);
+        $this->assertSame('2026-2027 2nd', $request->term);
+        $this->assertSame('Enrolled', (new Enrollment(['status' => 'enrolled']))->status_label);
     }
 
     // Mass assignment: the approval stamps cannot be filled from a form
     public function test_approval_columns_are_not_mass_assignable(): void
     {
-        $enrollment = new Enrollment(['status' => 'pending', 'dean_by' => 1, 'president_by' => 1, 'recorded_by' => 1]);
+        $request = new EnrollmentRequest(['status' => 'pending', 'dean_by' => 1, 'president_by' => 1, 'recorded_by' => 1]);
 
-        $this->assertNull($enrollment->dean_by);
-        $this->assertNull($enrollment->president_by);
-        $this->assertNull($enrollment->recorded_by);
+        $this->assertNull($request->dean_by);
+        $this->assertNull($request->president_by);
+        $this->assertNull($request->recorded_by);
     }
 }

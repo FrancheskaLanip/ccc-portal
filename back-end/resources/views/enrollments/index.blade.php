@@ -1,4 +1,5 @@
-{{-- ENROLLMENTS: /enrollments = list, ?create=1 = enroll form. --}}
+{{-- ENROLLMENTS: /enrollments = list, ?create=1 = enroll form.
+     The registrar enrolls one student in several subjects of ONE term at once (official right away). --}}
 @extends('layouts.app')
 @section('title', 'Enrollments')
 @section('content')
@@ -20,17 +21,23 @@
             </select>
         </label><br>
 
-        <label>Class section
-            <select name="class_section_id" required>
-                @foreach ($sections as $section)
-                    <option value="{{ $section->id }}" @selected(old('class_section_id') == $section->id)>
-                        {{ $section->subject->code }}-{{ $section->section_name }}
-                        ({{ $section->school_year }} {{ $section->semester }})
+        {{-- Tick the subjects. They must all be in the same term; the unit limit is checked on save. --}}
+        <p>Subjects (one term only):</p>
+        @foreach ($sections->groupBy(fn ($s) => $s->school_year . ' ' . $s->semester) as $term => $termSections)
+            <fieldset>
+                <legend>{{ $term }}</legend>
+                @foreach ($termSections as $section)
+                    <label>
+                        <input type="checkbox" name="class_section_ids[]" value="{{ $section->id }}"
+                               @checked(in_array($section->id, old('class_section_ids', [])))>
+                        {{ $section->subject->code }}-{{ $section->section_name }} {{ $section->subject->title }}
+                        ({{ $section->subject->units }} units) {{ $section->schedule }}
                         {{ $section->enrolled_count }}/{{ $section->max_students }} seats
-                    </option>
+                    </label><br>
                 @endforeach
-            </select>
-        </label><br>
+            </fieldset>
+        @endforeach
+        @error('class_section_ids') <p style="color:red">{{ $message }}</p> @enderror
 
         <button type="submit">Enroll</button>
         <a href="{{ route('enrollments.index') }}">Cancel</a>
@@ -72,9 +79,11 @@
                                 <button type="submit">Re-enroll</button>
                             @endif
                         </form>
-                    @else
-                        {{-- A student request: it is handled on the Approvals page --}}
+                    @elseif ($enrollment->status === 'pending')
+                        {{-- Part of a student's term request: it is handled on the Approvals page --}}
                         <a href="{{ route('approvals.index') }}">Approvals</a>
+                    @else
+                        -
                     @endif
                 </td>
             </tr>

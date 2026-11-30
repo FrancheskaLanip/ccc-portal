@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Announcement;
 use App\Models\ClassSection;
 use App\Models\Enrollment;
+use App\Models\EnrollmentRequest;
 use App\Models\Program;
 use App\Models\Student;
 use App\Models\Subject;
@@ -204,12 +205,23 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-        // 1st semester, 1st year: the registrar enrolls the students directly (status 'enrolled').
+        // 1st semester, 1st year: the registrar enrolls the students directly.
+        // One enrollment request per student for the term (status 'enrolled'), then one row per subject.
         // A database trigger creates an empty grade row for each official enrollment.
-        $enroll = function (Student $student, string $code) use ($sections) {
-            return Enrollment::create([
+        $requests = [];
+        $enroll = function (Student $student, string $code) use ($sections, &$requests) {
+            $section = $sections[$code];
+            $requests[$student->id] ??= EnrollmentRequest::create([
                 'student_id' => $student->id,
-                'class_section_id' => $sections[$code]->id,
+                'school_year' => $section->school_year,
+                'semester' => $section->semester,
+                'status' => 'enrolled',
+            ]);
+
+            return Enrollment::create([
+                'enrollment_request_id' => $requests[$student->id]->id,
+                'student_id' => $student->id,
+                'class_section_id' => $section->id,
                 'status' => 'enrolled',
             ]);
         };

@@ -34,6 +34,9 @@
 <label>Year level
     <input type="number" name="year_level" min="1" max="6" value="{{ old('year_level', $student->year_level ?? '') }}" required>
 </label><br>
+<label>Max units per term
+    <input type="number" name="max_units" min="1" max="40" value="{{ old('max_units', $student->max_units ?? 23) }}" required>
+</label><br>
 <label>Section
     <input type="text" name="section" maxlength="10" value="{{ old('section', $student->section ?? '') }}" placeholder="A">
 </label><br>

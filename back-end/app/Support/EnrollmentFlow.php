@@ -4,20 +4,24 @@ namespace App\Support;
 
 use App\Models\ClassSection;
 use App\Models\Enrollment;
+use App\Models\EnrollmentRequest;
 use App\Models\Student;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-// THE ENROLLMENT APPROVAL FLOW, shared by the Blade controllers and the API controllers (DRY).
+// THE ENROLLMENT FLOW (per term), shared by the Blade controllers and the API controllers (DRY).
+// A student chooses several subjects for ONE term, up to their maximum units (default 23).
+// The whole request then goes through the approval flow once:
 //   1. student submits          -> pending
 //   2. dean recommends          -> dean_recommended
 //   3. president approves       -> approved
-//   4. registrar records it     -> enrolled (official)
-//   A rejection at any step     -> rejected (with a remark)
+//   4. registrar records it     -> enrolled (official; all its subjects become enrolled)
+//   A rejection at any step     -> rejected (with a remark); the student may send a new request
 // Laravel checks the rules first to give friendly messages.
-// PostgreSQL checks them again (RLS + trigger enrollments_step_check), so they hold even if this code is bypassed.
+// PostgreSQL checks them again (RLS + triggers), so they hold even if this code is bypassed.
 class EnrollmentFlow
 {
     // Which status each role works on (its queue)
@@ -28,7 +32,7 @@ class EnrollmentFlow
         'admin' => 'approved',
     ];
 
-    // The status a row gets when that role approves it
+    // The status a request gets when that role approves it
     public const NEXT = [
         'dean' => 'dean_recommended',
         'president' => 'approved',
@@ -36,8 +40,20 @@ class EnrollmentFlow
         'admin' => 'enrolled',
     ];
 
-    // Class sections a student may choose: subjects of their own program
-    public static function sectionsFor(Student $student)
+    // Everything the queues and pages show about a request
+    public const WITH = [
+        'student.program',
+        'enrollments.classSection.subject',
+        'enrollments.classSection.faculty:id,name',
+        'dean:id,name',
+        'president:id,name',
+        'recorder:id,name',
+        'rejecter:id,name',
+    ];
+
+    // Class sections a student may choose: subjects of their own program,
+    // except first-year first-semester (the registrar enrolls those)
+    public static function sectionsFor(Student $student): Collection
     {
         $subjectIds = $student->program->subjects()->pluck('subjects.id');
 
@@ -46,112 +62,173 @@ class EnrollmentFlow
             ->orderBy('school_year', 'desc')
             ->orderBy('semester')
             ->get()
-            // first-year, first-semester sections are enrolled by the registrar only
             ->reject(fn ($s) => self::registrarOnly($student, $s))
+            ->sortBy(fn ($s) => [$s->school_year, $s->semester, $s->subject->code, $s->section_name])
             ->values();
     }
 
-    // First year, first semester: the registrar enrolls the student (old flow)
+    // First year, first semester: the registrar enrolls the student
     public static function registrarOnly(Student $student, ClassSection $section): bool
     {
         return (int) $student->year_level === 1 && $section->semester === '1st';
     }
 
-    // STEP 1: the student submits a request for one class section
-    public static function submit(Student $student, int $sectionId): Enrollment
+    // The student's requests, newest first (RLS: only their own)
+    public static function requestsOf(Student $student): Collection
     {
-        $section = ClassSection::find($sectionId);
-        $fail = fn ($msg) => throw ValidationException::withMessages(['class_section_id' => $msg]);
+        return $student->enrollmentRequests()->with(self::WITH)->orderByDesc('id')->get();
+    }
 
-        if (! $section) {
-            $fail('That class section does not exist.');
-        }
-        if (! $student->program->subjects()->whereKey($section->subject_id)->exists()) {
-            $fail('This subject is not part of your program.');
-        }
-        if (self::registrarOnly($student, $section)) {
-            $fail('First-year, first-semester students are enrolled by the registrar.');
-        }
+    // STEP 1: the student submits ONE request with several subjects of ONE term
+    public static function submit(Student $student, array $sectionIds): EnrollmentRequest
+    {
+        $sections = self::loadSections($sectionIds);
+        $term = self::oneTerm($sections);
 
-        // RLS: a student only sees their own rows, so these checks only look at their own requests
-        $existing = $student->enrollments()->where('class_section_id', $section->id)->first();
-        if ($existing) {
-            $fail($existing->status === 'rejected'
-                ? 'This request was rejected. Use "Resubmit" on your list instead.'
-                : 'You already have a request for this class section.');
+        foreach ($sections as $section) {
+            if (! $student->program->subjects()->whereKey($section->subject_id)->exists()) {
+                self::fail("{$section->subject->code} is not part of your program.");
+            }
+            if (self::registrarOnly($student, $section)) {
+                self::fail('First-year, first-semester students are enrolled by the registrar.');
+            }
         }
 
-        $sameSubject = $student->enrollments()
-            ->whereIn('status', Enrollment::ACTIVE)
-            ->whereHas('classSection', fn ($q) => $q->where('subject_id', $section->subject_id)
-                ->where('school_year', $section->school_year)
-                ->where('semester', $section->semester))
-            ->exists();
-        if ($sameSubject) {
-            $fail('You already have a request for this subject in this term.');
+        $open = $student->enrollmentRequests()
+            ->where($term)->where('status', '!=', 'rejected')->first();
+        if ($open) {
+            self::fail("You already have a request for {$open->term} ({$open->status_label}).");
+        }
+
+        // Friendly unit check (the database trigger enrollments_unit_limit_check checks it again)
+        $units = $sections->sum(fn ($s) => $s->subject->units);
+        if ($units > $student->max_units) {
+            self::fail("You chose {$units} units. Your maximum is {$student->max_units} units.");
         }
 
         // The schedule conflict is checked by the database trigger enrollments_student_schedule_check
-        return self::save(fn () => Enrollment::create([
-            'student_id' => $student->id,
-            'class_section_id' => $section->id,
-            'status' => 'pending',
-        ]));
+        return self::save(function () use ($student, $sections, $term) {
+            $request = EnrollmentRequest::create($term + ['student_id' => $student->id, 'status' => 'pending']);
+
+            foreach ($sections as $section) {
+                Enrollment::create([
+                    'enrollment_request_id' => $request->id,
+                    'student_id' => $student->id,
+                    'class_section_id' => $section->id,
+                    'status' => 'pending',
+                ]);
+            }
+
+            return $request->fresh(self::WITH);
+        });
     }
 
-    // The student sends a rejected request again (back to pending)
-    public static function resubmit(Enrollment $enrollment): Enrollment
+    // REGISTRAR: enroll a student directly in several subjects of one term (official right away).
+    // Used for first-year first-semester students, and to add a subject to an enrolled term.
+    public static function registrarEnroll(Student $student, array $sectionIds): EnrollmentRequest
     {
-        if ($enrollment->status !== 'rejected') {
-            throw ValidationException::withMessages(['status' => 'Only a rejected request can be sent again.']);
+        $sections = self::loadSections($sectionIds);
+        $term = self::oneTerm($sections);
+
+        $request = $student->enrollmentRequests()
+            ->where($term)->where('status', '!=', 'rejected')->first();
+        if ($request && $request->status !== 'enrolled') {
+            self::fail("This student has a request for {$request->term} that is being approved ({$request->status_label}). Use the Approvals page.");
         }
 
-        return self::save(function () use ($enrollment) {
-            $enrollment->update(['status' => 'pending']);   // the trigger clears the old approvals
+        $already = $student->enrollments()
+            ->whereIn('class_section_id', $sections->pluck('id'))
+            ->where('status', '!=', 'rejected')
+            ->exists();
+        if ($already) {
+            self::fail('This student is already enrolled in one of those sections.');
+        }
 
-            return $enrollment->fresh();
+        // Seats, schedule and unit limit are checked by database triggers
+        return self::save(function () use ($student, $sections, $term, $request) {
+            $request ??= EnrollmentRequest::create($term + ['student_id' => $student->id, 'status' => 'enrolled']);
+
+            foreach ($sections as $section) {
+                Enrollment::create([
+                    'enrollment_request_id' => $request->id,
+                    'student_id' => $student->id,
+                    'class_section_id' => $section->id,
+                    'status' => 'enrolled',
+                ]);
+            }
+
+            return $request->fresh(self::WITH);
         });
     }
 
     // The requests waiting for this role's step
-    public static function queueFor(string $role)
+    public static function queueFor(string $role): Collection
     {
-        return Enrollment::with([
-            'student.program',
-            'classSection.subject',
-            'classSection.faculty:id,name',
-            'dean:id,name',
-            'president:id,name',
-        ])
+        return EnrollmentRequest::with(self::WITH)
             ->where('status', self::QUEUE[$role])
             ->orderBy('submitted_at')
             ->get();
     }
 
-    // STEPS 2 to 4: approve or reject. A role can only act on its own step.
-    public static function decide(Enrollment $enrollment, User $user, string $action, ?string $remarks): Enrollment
+    // STEPS 2 to 4: approve or reject the WHOLE request. A role can only act on its own step.
+    public static function decide(EnrollmentRequest $request, User $user, string $action, ?string $remarks): EnrollmentRequest
     {
         $role = $user->role;
         abort_unless(isset(self::QUEUE[$role]), 403);
-        abort_unless($enrollment->status === self::QUEUE[$role], 403, 'This request is not at your step.');
+        abort_unless($request->status === self::QUEUE[$role], 403, 'This request is not at your step.');
 
         if ($action === 'reject' && blank($remarks)) {
             throw ValidationException::withMessages(['remarks' => 'Write the reason for the rejection.']);
         }
 
-        return self::save(function () use ($enrollment, $action, $role, $remarks) {
-            $enrollment->status = $action === 'approve' ? self::NEXT[$role] : 'rejected';
+        return self::save(function () use ($request, $action, $role, $remarks) {
+            $request->status = $action === 'approve' ? self::NEXT[$role] : 'rejected';
             if (filled($remarks)) {
-                $enrollment->remarks = $remarks;
+                $request->remarks = $remarks;
             }
-            $enrollment->save();   // the trigger stamps who and when
+            $request->save();   // triggers stamp who/when, and the subjects follow the request
 
-            return $enrollment->fresh();
+            return $request->fresh(self::WITH);
         });
     }
 
-    // Run one write inside a transaction. If an outer transaction exists (tests), Laravel uses a
-    // savepoint, so a database error only undoes this write.
+    // The chosen class sections (at least one, all must exist)
+    private static function loadSections(array $sectionIds): Collection
+    {
+        $ids = collect($sectionIds)->map(fn ($id) => (int) $id)->unique()->values();
+        if ($ids->isEmpty()) {
+            self::fail('Choose at least one subject.');
+        }
+
+        $sections = ClassSection::with('subject')->whereIn('id', $ids)->get();
+        if ($sections->count() !== $ids->count()) {
+            self::fail('One of the chosen class sections does not exist.');
+        }
+        if ($sections->pluck('subject_id')->duplicates()->isNotEmpty()) {
+            self::fail('You chose two sections of the same subject.');
+        }
+
+        return $sections;
+    }
+
+    // All chosen sections must be in the same term; returns ['school_year' => ..., 'semester' => ...]
+    private static function oneTerm(Collection $sections): array
+    {
+        $terms = $sections->map(fn ($s) => $s->school_year.'|'.$s->semester)->unique();
+        if ($terms->count() > 1) {
+            self::fail('Choose subjects from one term only.');
+        }
+
+        return ['school_year' => $sections->first()->school_year, 'semester' => $sections->first()->semester];
+    }
+
+    private static function fail(string $message): never
+    {
+        throw ValidationException::withMessages(['class_section_ids' => $message]);
+    }
+
+    // Run the writes inside a transaction. If an outer transaction exists (tests), Laravel uses a
+    // savepoint, so a database error only undoes these writes.
     public static function save(callable $write)
     {
         try {
@@ -166,11 +243,13 @@ class EnrollmentFlow
     {
         $msg = $e->getMessage();
 
-        if (str_contains($msg, 'is full')) {
-            throw ValidationException::withMessages(['class_section_id' => 'This class section is already full.']);
+        if (preg_match('/Class section (\d+) is full/', $msg, $m)) {
+            $section = ClassSection::with('subject')->find($m[1]);
+            $name = $section ? "{$section->subject->code}-{$section->section_name}" : 'A class section';
+            self::fail("{$name} is already full.");
         }
-        if (preg_match('/(Schedule conflict: [^\n(]*?)(?:\s*CONTEXT|\s*\(Connection|\n|$)/', $msg, $m)) {
-            throw ValidationException::withMessages(['class_section_id' => trim($m[1]).'.']);
+        if (preg_match('/((?:Schedule conflict|Unit limit|Wrong term): [^\n(]*?)(?:\s*CONTEXT|\s*\(Connection|\n|$)/', $msg, $m)) {
+            self::fail(trim($m[1]).'.');
         }
         if (str_contains($msg, 'Step not allowed') || str_contains($msg, 'row-level security')) {
             abort(403, 'You are not allowed to do this step.');

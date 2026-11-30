@@ -2,18 +2,14 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, errorText } from "../csrf";
 
-// Status text and badge color for each step of the approval flow
-const LABEL = {
-  pending: "Pending",
-  dean_recommended: "Dean recommended",
-  approved: "Approved",
-  enrolled: "Enrolled",
-  rejected: "Rejected",
-  dropped: "Dropped",
-};
-const TONE = { enrolled: "good", rejected: "warn", dropped: "warn" };
+// Status badge color for each step of the approval flow
+const TONE = { enrolled: "good", rejected: "warn" };
+
+// The term of a class section, e.g. "2026-2027|2nd"
+const termOf = (c) => c.school_year + "|" + c.semester;
 
 // MY ENROLLMENT (student, 2nd semester onward)
+// One request = the subjects of ONE term, up to my maximum units. A sent request cannot be changed.
 // Flow: pending -> dean_recommended -> approved -> enrolled (or rejected with a remark)
 export default function SelfEnrollment() {
   // /my-enrollment (list), /my-enrollment?new=1 (request form)
@@ -22,7 +18,9 @@ export default function SelfEnrollment() {
 
   const [requests, setRequests] = useState([]);
   const [sections, setSections] = useState([]);
-  const [sectionId, setSectionId] = useState("");
+  const [maxUnits, setMaxUnits] = useState(23);
+  const [term, setTerm] = useState("");
+  const [chosen, setChosen] = useState([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -32,7 +30,8 @@ export default function SelfEnrollment() {
     try {
       const [r, s] = await Promise.all([api("/self-enrollments"), api("/self-enrollments/sections")]);
       setRequests(r || []);
-      setSections(s || []);
+      setSections(s?.sections || []);
+      setMaxUnits(s?.max_units ?? 23);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -51,7 +50,8 @@ export default function SelfEnrollment() {
 
   function openForm() {
     clearNotices();
-    setSectionId("");
+    setTerm("");
+    setChosen([]);
     setParams({ new: 1 });
   }
 
@@ -60,13 +60,24 @@ export default function SelfEnrollment() {
     setParams({});
   }
 
-  // Send a request (status pending)
+  // Changing the term clears the ticked subjects (one request = one term)
+  function changeTerm(e) {
+    setTerm(e.target.value);
+    setChosen([]);
+  }
+
+  function toggle(id) {
+    setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  }
+
+  // Send ONE request with the ticked subjects (status pending)
   async function submit(e) {
     e.preventDefault();
+    if (!window.confirm("Send this request? You cannot change it after.")) return;
     clearNotices();
     setBusy(true);
     try {
-      await api("/self-enrollments", { method: "POST", body: { class_section_id: sectionId } });
+      await api("/self-enrollments", { method: "POST", body: { class_section_ids: chosen } });
       setMessage("Request sent. Wait for the dean.");
       await load();
       setParams({}); // back to the list
@@ -77,25 +88,17 @@ export default function SelfEnrollment() {
     }
   }
 
-  // Send a rejected request again
-  async function resubmit(row) {
-    if (!window.confirm("Send this request again?")) return;
-    clearNotices();
-    try {
-      await api("/self-enrollments/" + row.id + "/resubmit", { method: "PATCH" });
-      setMessage("Request sent again.");
-      await load();
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }
-
   // ---------- Page 2: the request form ----------
   if (showForm) {
+    const terms = [...new Set(sections.map(termOf))];
+    const termSections = sections.filter((c) => termOf(c) === term);
+    const units = termSections.filter((c) => chosen.includes(c.id)).reduce((sum, c) => sum + c.subject.units, 0);
+    const over = units > maxUnits;
+
     return (
       <div>
         <div className="page-head">
-          <h1>Request a subject</h1>
+          <h1>Enroll for a term</h1>
           <button className="light" onClick={back}>
             Back to My Enrollment
           </button>
@@ -105,19 +108,35 @@ export default function SelfEnrollment() {
 
         <form className="form-panel" onSubmit={submit}>
           <div className="field">
-            <label>Class section</label>
-            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} required>
-              <option value="">Choose a class section</option>
-              {sections.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.subject.code}-{c.section_name} {c.subject.title} ({c.school_year} {c.semester}) {c.schedule}
+            <label>Term</label>
+            <select value={term} onChange={changeTerm} required>
+              <option value="">Choose a term</option>
+              {terms.map((t) => (
+                <option key={t} value={t}>
+                  {t.replace("|", " ")}
                 </option>
               ))}
             </select>
           </div>
 
+          {term && (
+            <div className="field">
+              <label>
+                Subjects: <span className={over ? "badge warn" : "badge good"}>{units} / {maxUnits} units</span>
+              </label>
+              {termSections.map((c) => (
+                <label key={c.id} style={{ display: "block", fontWeight: "normal" }}>
+                  <input type="checkbox" checked={chosen.includes(c.id)} onChange={() => toggle(c.id)} />{" "}
+                  {c.subject.code}-{c.section_name} {c.subject.title} ({c.subject.units} units) {c.schedule}{" "}
+                  {c.faculty?.name}
+                </label>
+              ))}
+              {over && <p className="muted">You are over your maximum. Untick a subject.</p>}
+            </div>
+          )}
+
           <div className="actions">
-            <button type="submit" disabled={busy}>
+            <button type="submit" disabled={busy || chosen.length === 0 || over}>
               {busy ? "Sending..." : "Send request"}
             </button>
             <button type="button" className="light" onClick={back}>
@@ -134,12 +153,12 @@ export default function SelfEnrollment() {
     <div>
       <div className="page-head">
         <h1>My Enrollment</h1>
-        <button onClick={openForm}>Request a subject</button>
+        <button onClick={openForm}>Enroll for a term</button>
       </div>
 
       <p className="muted">
-        Your request goes to the Dean, then the President, then the Registrar. Only "Enrolled" subjects are
-        official and appear in My Subjects.
+        Your request goes to the Dean, then the President, then the Registrar. Only an "Enrolled" request is
+        official and appears in My Schedule. Maximum: {maxUnits} units per term.
       </p>
 
       {message && <div className="success">{message}</div>}
@@ -152,49 +171,36 @@ export default function SelfEnrollment() {
           <table>
             <thead>
               <tr>
-                <th>Subject</th>
-                <th>Section</th>
                 <th>Term</th>
-                <th>Schedule</th>
-                <th>Faculty</th>
+                <th>Subjects</th>
+                <th>Units</th>
                 <th>Status</th>
                 <th>Remarks</th>
-                <th>Action</th>
               </tr>
             </thead>
             <tbody>
               {requests.length === 0 && (
                 <tr>
-                  <td colSpan="8">You have no requests yet.</td>
+                  <td colSpan="5">You have no requests yet.</td>
                 </tr>
               )}
-              {requests.map((row) => (
-                <tr key={row.id}>
+              {requests.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.term}</td>
                   <td>
-                    {row.class_section.subject.code} - {row.class_section.subject.title}
+                    {r.enrollments.map((e) => (
+                      <div key={e.id}>
+                        {e.class_section.subject.code}-{e.class_section.section_name} ({e.class_section.schedule})
+                        {e.status === "dropped" && " - dropped"}
+                      </div>
+                    ))}
                   </td>
-                  <td>{row.class_section.section_name}</td>
+                  <td>{r.total_units}</td>
                   <td>
-                    {row.class_section.school_year} {row.class_section.semester}
-                  </td>
-                  <td>{row.class_section.schedule}</td>
-                  <td>{row.class_section.faculty.name}</td>
-                  <td>
-                    <span className={"badge" + (TONE[row.status] ? " " + TONE[row.status] : "")}>
-                      {LABEL[row.status] || row.status}
-                    </span>
+                    <span className={"badge" + (TONE[r.status] ? " " + TONE[r.status] : "")}>{r.status_label}</span>
                   </td>
                   {/* React escapes text, so a remark cannot run a script (XSS protection) */}
-                  <td>{row.remarks || "-"}</td>
-                  <td>
-                    {row.status === "rejected" ? (
-                      <button className="small light" onClick={() => resubmit(row)}>
-                        Resubmit
-                      </button>
-                    ) : (
-                      "-"
-                    )}
-                  </td>
+                  <td>{r.remarks || "-"}</td>
                 </tr>
               ))}
             </tbody>

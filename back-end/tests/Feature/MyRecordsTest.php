@@ -76,8 +76,7 @@ class MyRecordsTest extends TestCase
     public function test_pending_requests_are_not_on_the_schedule(): void
     {
         $juan = $this->student('CCC-2026-0001')->user;
-        $this->actingAs($juan)->postJson('/api/self-enrollments', ['class_section_id' => $this->secondSem('GE103')->id])
-            ->assertCreated();
+        $this->sendRequest('CCC-2026-0001', ['GE103'])->assertCreated();
 
         $this->assertSame(1, $this->asDb($juan, null, fn () => Enrollment::where('status', 'pending')->count()));
         $this->actingAs($juan)->getJson('/api/my-schedule')->assertOk()->assertJsonMissing(['code' => 'GE103']);

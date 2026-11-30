@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Enrollment;
+use App\Models\EnrollmentRequest;
 use App\Support\EnrollmentFlow;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 // CONTROLLER (web version): the approval queue of the dean, the president and the registrar.
+// One row = one student's request for one term (all its subjects are approved or rejected together).
 // Each role only sees and acts on its own step (dean: pending, president: dean_recommended,
 // registrar/admin: approved).
 class ApprovalController extends Controller
@@ -27,8 +28,8 @@ class ApprovalController extends Controller
         return view('approvals.index', compact('role', 'queue', 'current'));
     }
 
-    // UPDATE: approve or reject one request
-    public function update(Request $request, Enrollment $enrollment)
+    // UPDATE: approve or reject one whole request
+    public function update(Request $request, EnrollmentRequest $enrollmentRequest)
     {
         $data = $request->validate([
             'action' => ['required', Rule::in(['approve', 'reject'])],
@@ -37,7 +38,7 @@ class ApprovalController extends Controller
             'remarks.required_if' => 'Write the reason for the rejection.',
         ]);
 
-        EnrollmentFlow::decide($enrollment, $request->user(), $data['action'], $data['remarks'] ?? null);
+        EnrollmentFlow::decide($enrollmentRequest, $request->user(), $data['action'], $data['remarks'] ?? null);
 
         return redirect()->route('approvals.index')
             ->with('success', $data['action'] === 'approve' ? 'Request approved.' : 'Request rejected.');

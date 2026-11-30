@@ -46,6 +46,8 @@ class StudentController extends Controller
             'section' => ['nullable', 'string', 'max:10'],
             'contact_number' => ['nullable', 'regex:/^[0-9+\-\s]{7,20}$/'],                 // digits, +, - and spaces only
             'enrollment_status' => ['required', Rule::in(['Not Enrolled', 'Pending', 'Enrolled'])],
+            // most units per term (default 23 in the database); the registrar may change it
+            'max_units' => ['sometimes', 'integer', 'between:1,40'],
         ]);
 
         // A random password nobody knows. The student gets real credentials
@@ -92,6 +94,8 @@ class StudentController extends Controller
             'section' => ['nullable', 'string', 'max:10'],
             'contact_number' => ['nullable', 'regex:/^[0-9+\-\s]{7,20}$/'],
             'enrollment_status' => ['required', Rule::in(['Not Enrolled', 'Pending', 'Enrolled'])],
+            // most units per term (default 23 in the database); the registrar may change it
+            'max_units' => ['sometimes', 'integer', 'between:1,40'],
         ]);
 
         $student->update($data);

@@ -1,4 +1,5 @@
-{{-- MY ENROLLMENT (student): /my-enrollment = my requests, ?create=1 = request form.
+{{-- MY ENROLLMENT (student): /my-enrollment = my term requests, ?create=1 = request form.
+     One request = the subjects of ONE term, up to my maximum units. A sent request cannot be changed.
      Flow: pending -> dean_recommended -> approved -> enrolled (or rejected with a remark). --}}
 @extends('layouts.app')
 @section('title', 'My Enrollment')
@@ -6,67 +7,84 @@
 @if (request()->has('create'))
 
     {{-- PAGE 2: form only --}}
-    <h1>Request a subject</h1>
+    <h1>Enroll for a term</h1>
     <p><a href="{{ route('self-enrollments.index') }}">&larr; Back to My Enrollment</a></p>
+    <p>Maximum: <strong>{{ $student->max_units }} units</strong> per term.</p>
 
-    <form method="POST" action="{{ route('self-enrollments.store') }}">
-        @csrf
-        <label>Class section
-            <select name="class_section_id" required>
-                <option value="">Choose a class section</option>
+    @if ($terms->isEmpty())
+        <p>There are no class sections you can choose yet.</p>
+    @else
+        {{-- Step 1: choose the term (reloads the page with that term's subjects) --}}
+        <form method="GET" action="{{ route('self-enrollments.index') }}">
+            <input type="hidden" name="create" value="1">
+            <label>Term
+                <select name="term" onchange="this.form.submit()">
+                    @foreach ($terms->keys() as $key)
+                        <option value="{{ $key }}" @selected($key === $term)>{{ str_replace('|', ' ', $key) }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <noscript><button type="submit">Show subjects</button></noscript>
+        </form>
+
+        {{-- Step 2: tick the subjects of that term, then send ONE request --}}
+        <form method="POST" action="{{ route('self-enrollments.store') }}"
+              onsubmit="return confirm('Send this request? You cannot change it after.')">
+            @csrf
+            <table border="1" cellpadding="6">
+                <tr><th></th><th>Subject</th><th>Units</th><th>Section</th><th>Schedule</th><th>Faculty</th></tr>
                 @foreach ($sections as $section)
-                    <option value="{{ $section->id }}" @selected(old('class_section_id') == $section->id)>
-                        {{ $section->subject->code }}-{{ $section->section_name }} {{ $section->subject->title }}
-                        ({{ $section->school_year }} {{ $section->semester }}) {{ $section->schedule }}
-                    </option>
+                    <tr>
+                        <td>
+                            <input type="checkbox" name="class_section_ids[]" value="{{ $section->id }}"
+                                   @checked(in_array($section->id, old('class_section_ids', [])))>
+                        </td>
+                        <td>{{ $section->subject->code }} - {{ $section->subject->title }}</td>
+                        <td>{{ $section->subject->units }}</td>
+                        <td>{{ $section->section_name }}</td>
+                        <td>{{ $section->schedule }}</td>
+                        <td>{{ $section->faculty->name }}</td>
+                    </tr>
                 @endforeach
-            </select>
-        </label><br>
+            </table>
+            @error('class_section_ids') <p style="color:red">{{ $message }}</p> @enderror
 
-        <button type="submit">Send request</button>
-        <a href="{{ route('self-enrollments.index') }}">Cancel</a>
-    </form>
+            <button type="submit">Send request</button>
+            <a href="{{ route('self-enrollments.index') }}">Cancel</a>
+        </form>
+    @endif
 
 @else
 
     {{-- PAGE 1: list only --}}
     <h1>My Enrollment</h1>
-    <p>{{ $student->student_number }} - {{ $student->program->code }} {{ $student->year_level }}</p>
+    <p>{{ $student->student_number }} - {{ $student->program->code }} {{ $student->year_level }}
+       (maximum {{ $student->max_units }} units per term)</p>
     <p>Your request goes to the Dean, then the President, then the Registrar.
-       Only "enrolled" subjects are official and appear in My Subjects.</p>
-    <p><a href="{{ route('self-enrollments.index', ['create' => 1]) }}">+ Request a subject</a></p>
+       Only an "Enrolled" request is official and appears in My Schedule.</p>
+    <p><a href="{{ route('self-enrollments.index', ['create' => 1]) }}">+ Enroll for a term</a></p>
 
     <table border="1" cellpadding="6">
         <tr>
-            <th>Subject</th><th>Section</th><th>Term</th><th>Schedule</th>
-            <th>Faculty</th><th>Status</th><th>Remarks</th><th>Sent</th><th>Action</th>
+            <th>Term</th><th>Subjects</th><th>Units</th><th>Status</th><th>Remarks</th><th>Sent</th>
         </tr>
         @forelse ($requests as $row)
             <tr>
-                <td>{{ $row->classSection->subject->code }} - {{ $row->classSection->subject->title }}</td>
-                <td>{{ $row->classSection->section_name }}</td>
-                <td>{{ $row->classSection->school_year }} {{ $row->classSection->semester }}</td>
-                <td>{{ $row->classSection->schedule }}</td>
-                <td>{{ $row->classSection->faculty->name }}</td>
+                <td>{{ $row->term }}</td>
+                <td>
+                    @foreach ($row->enrollments as $subject)
+                        {{ $subject->classSection->subject->code }}-{{ $subject->classSection->section_name }}
+                        ({{ $subject->classSection->schedule }})@if ($subject->status === 'dropped') - dropped @endif<br>
+                    @endforeach
+                </td>
+                <td>{{ $row->total_units }}</td>
                 <td>{{ $row->status_label }}</td>
                 {{-- {{ }} escapes the text, so a remark cannot run a script (XSS protection) --}}
                 <td>{{ $row->remarks ?? '-' }}</td>
                 <td>{{ $row->submitted_at?->format('Y-m-d H:i') ?? '-' }}</td>
-                <td>
-                    @if ($row->status === 'rejected')
-                        <form method="POST" action="{{ route('self-enrollments.resubmit', $row) }}" style="display:inline"
-                              onsubmit="return confirm('Send this request again?')">
-                            @csrf
-                            @method('PATCH')
-                            <button type="submit">Resubmit</button>
-                        </form>
-                    @else
-                        -
-                    @endif
-                </td>
             </tr>
         @empty
-            <tr><td colspan="9">You have no requests yet.</td></tr>
+            <tr><td colspan="6">You have no requests yet.</td></tr>
         @endforelse
     </table>
 

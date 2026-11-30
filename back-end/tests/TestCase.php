@@ -90,4 +90,14 @@ abstract class TestCase extends BaseTestCase
         return ClassSection::whereHas('subject', fn ($q) => $q->where('code', $code))
             ->where('semester', '2nd')->firstOrFail();
     }
+
+    // A student sends ONE term request through the API. Returns the JSON response.
+    // $sections: section ids or 2nd-semester subject codes (e.g. ['GE103']).
+    protected function sendRequest(string $studentNumber, array $sections)
+    {
+        $ids = array_map(fn ($s) => is_int($s) ? $s : $this->secondSem($s)->id, $sections);
+
+        return $this->actingAs($this->student($studentNumber)->user)
+            ->postJson('/api/self-enrollments', ['class_section_ids' => $ids]);
+    }
 }

@@ -8,6 +8,7 @@ const EMPTY = {
   last_name: "",
   program_id: "",
   year_level: "",
+  max_units: 23,
   section: "",
   contact_number: "",
   enrollment_status: "Not Enrolled",
@@ -119,6 +120,7 @@ export default function Students() {
       last_name: s.last_name,
       program_id: s.program_id,
       year_level: s.year_level,
+      max_units: s.max_units ?? 23,
       section: s.section || "",
       contact_number: s.contact_number || "",
       enrollment_status: s.enrollment_status,
@@ -241,6 +243,11 @@ export default function Students() {
           <div className="field">
             <label>Year level</label>
             <input type="number" name="year_level" min="1" max="6" value={form.year_level} onChange={change} required />
+          </div>
+
+          <div className="field">
+            <label>Max units per term</label>
+            <input type="number" name="max_units" min="1" max="40" value={form.max_units} onChange={change} required />
           </div>
 
           <div className="field">
