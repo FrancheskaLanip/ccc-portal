@@ -18,6 +18,7 @@
         | <a href="{{ route('subjects.index') }}">Subjects</a>
         | <a href="{{ route('class-sections.index') }}">Class Sections</a>
         | <a href="{{ route('enrollments.index') }}">Enrollments</a>
+        | <a href="{{ route('enrollment-periods.index') }}">Enrollment Periods</a>
         {{-- Logout is a POST form (not a link) and needs @csrf --}}
         @if (auth()->user()->role === 'faculty')
         | <a href="{{ route('my-classes') }}">My Classes</a>

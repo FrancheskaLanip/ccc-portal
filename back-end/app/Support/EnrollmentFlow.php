@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\ClassSection;
 use App\Models\Enrollment;
+use App\Models\EnrollmentPeriod;
 use App\Models\EnrollmentRequest;
 use App\Models\Student;
 use App\Models\User;
@@ -13,7 +14,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 // THE ENROLLMENT FLOW (per term), shared by the Blade controllers and the API controllers (DRY).
-// A student chooses several subjects for ONE term, up to their maximum units (default 23).
+// A student chooses several subjects for ONE term, up to their maximum units (default 23),
+// and only while the enrollment period of that term is open (set by the registrar).
 // The whole request then goes through the approval flow once:
 //   1. student submits          -> pending
 //   2. dean recommends          -> dean_recommended
@@ -51,14 +53,22 @@ class EnrollmentFlow
         'rejecter:id,name',
     ];
 
-    // Class sections a student may choose: subjects of their own program,
-    // except first-year first-semester (the registrar enrolls those)
+    // Class sections a student may choose: subjects of their own program, in the term whose
+    // enrollment is open today, except first-year first-semester (the registrar enrolls those).
+    // Nothing is open -> no sections.
     public static function sectionsFor(Student $student): Collection
     {
+        $period = EnrollmentPeriod::current();
+        if (! $period) {
+            return collect();
+        }
+
         $subjectIds = $student->program->subjects()->pluck('subjects.id');
 
         return ClassSection::with(['subject', 'faculty:id,name'])
             ->whereIn('subject_id', $subjectIds)
+            ->where('school_year', $period->school_year)
+            ->where('semester', $period->semester)
             ->orderBy('school_year', 'desc')
             ->orderBy('semester')
             ->get()
@@ -84,6 +94,14 @@ class EnrollmentFlow
     {
         $sections = self::loadSections($sectionIds);
         $term = self::oneTerm($sections);
+
+        // Only while the enrollment period of that term is open
+        // (the database trigger enrollment_requests_step_check checks it again)
+        if (! EnrollmentPeriod::isOpenFor($term['school_year'], $term['semester'])) {
+            self::fail(EnrollmentPeriod::current()
+                ? "Enrollment for {$term['school_year']} {$term['semester']} is not open."
+                : 'Enrollment is not yet open.');
+        }
 
         foreach ($sections as $section) {
             if (! $student->program->subjects()->whereKey($section->subject_id)->exists()) {
@@ -247,6 +265,9 @@ class EnrollmentFlow
             $section = ClassSection::with('subject')->find($m[1]);
             $name = $section ? "{$section->subject->code}-{$section->section_name}" : 'A class section';
             self::fail("{$name} is already full.");
+        }
+        if (str_contains($msg, 'Enrollment closed')) {
+            self::fail('Enrollment is not yet open.');
         }
         if (preg_match('/((?:Schedule conflict|Unit limit|Wrong term): [^\n(]*?)(?:\s*CONTEXT|\s*\(Connection|\n|$)/', $msg, $m)) {
             self::fail(trim($m[1]).'.');

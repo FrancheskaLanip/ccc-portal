@@ -170,6 +170,7 @@ class ApprovalFlowTest extends TestCase
 
     public function test_database_blocks_a_student_from_creating_for_someone_else(): void
     {
+        $this->openEnrollment('2026-2027', '2nd');   // so the date check passes and RLS is reached
         $juan = $this->student('CCC-2026-0001');
 
         // Maria tries to create a request for Juan (RLS WITH CHECK)
@@ -263,6 +264,7 @@ class ApprovalFlowTest extends TestCase
     {
         $juan = $this->student('CCC-2026-0001')->user;
         $section = $this->secondSem('GE103');
+        $this->openEnrollment('2026-2027', '2nd');
 
         $this->actingAs($juan)->get('/my-enrollment?create=1')->assertOk()->assertSee('GE103');
         $this->actingAs($juan)->post('/my-enrollment', ['class_section_ids' => [$section->id]])

@@ -10,6 +10,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClassSectionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EnrollmentController;
+use App\Http\Controllers\EnrollmentPeriodController;
 use App\Http\Controllers\GradeController;
 use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\PasswordResetController;
@@ -71,6 +72,9 @@ Route::middleware('auth')->group(function () {
 
         // Enrollments: enroll a student in a section, drop or re-enroll
         Route::resource('enrollments', EnrollmentController::class)->only(['index', 'store', 'update']);
+
+        // Enrollment periods: when each term's enrollment opens and closes
+        Route::resource('enrollment-periods', EnrollmentPeriodController::class)->only(['index', 'store', 'update', 'destroy']);
 
         // Post, edit and delete announcements
         Route::resource('announcements', AnnouncementController::class)->only(['store', 'update', 'destroy']);
@@ -160,6 +164,7 @@ Route::prefix('api')->group(function () {
             Route::apiResource('class-sections', Api\ClassSectionController::class)->except('show')->names('api.class-sections');
             Route::get('/faculty', [Api\ClassSectionController::class, 'faculty']);
             Route::apiResource('enrollments', Api\EnrollmentController::class)->only(['index', 'store', 'update'])->names('api.enrollments');
+            Route::apiResource('enrollment-periods', Api\EnrollmentPeriodController::class)->except('show')->names('api.enrollment-periods');
             Route::apiResource('announcements', Api\AnnouncementController::class)->only(['store', 'update', 'destroy'])->names('api.announcements');
         });
 

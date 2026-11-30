@@ -102,6 +102,7 @@ const PROGRAMS = { to: "/programs", label: "Programs", icon: "programs" };
 const USERS = { to: "/users", label: "Users", icon: "users" };
 const SUBJECTS = { to: "/subjects", label: "Subjects", icon: "subjects" };
 const SECTIONS = { to: "/class-sections", label: "Class Sections", icon: "calendar" };
+const PERIODS = { to: "/enrollment-periods", label: "Enrollment Periods", icon: "calendar" };
 const ENROLLMENTS = { to: "/enrollments", label: "Enrollments", icon: "clipboard" };
 const CLASSES = { to: "/my-classes", label: "My Classes", icon: "calendar" };
 const MY_SCHEDULE = { to: "/my-schedule", label: "My Schedule", icon: "calendar" };
@@ -116,8 +117,8 @@ const MENU = {
   faculty: [DASH, CLASSES, ANNOUNCEMENTS],
   dean: [DASH, APPROVALS, ANNOUNCEMENTS],
   president: [DASH, APPROVALS, ANNOUNCEMENTS],
-  registrar: [DASH, STUDENTS, PROGRAMS, SUBJECTS, SECTIONS, ENROLLMENTS, APPROVALS, ANNOUNCEMENTS],
-  admin: [DASH, STUDENTS, PROGRAMS, SUBJECTS, SECTIONS, ENROLLMENTS, APPROVALS, USERS, ANNOUNCEMENTS],
+  registrar: [DASH, STUDENTS, PROGRAMS, SUBJECTS, SECTIONS, ENROLLMENTS, PERIODS, APPROVALS, ANNOUNCEMENTS],
+  admin: [DASH, STUDENTS, PROGRAMS, SUBJECTS, SECTIONS, ENROLLMENTS, PERIODS, APPROVALS, USERS, ANNOUNCEMENTS],
 };
 
 export default function Layout() {

@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\EnrollmentPeriod;
 use App\Support\EnrollmentFlow;
 use Illuminate\Http\Request;
 
-// CONTROLLER (API version): a student (2nd semester onward) requests the subjects of ONE term.
+// CONTROLLER (API version): a student (2nd semester onward) requests the subjects of ONE term,
+// while that term's enrollment period is open.
 // Same rules as the web version (App\Support\EnrollmentFlow).
 class SelfEnrollmentController extends Controller
 {
@@ -16,12 +18,16 @@ class SelfEnrollmentController extends Controller
         return EnrollmentFlow::requestsOf($request->user()->student()->firstOrFail());
     }
 
-    // READ: the class sections I may choose, and my maximum units
+    // READ: the open enrollment period (or the next one), my maximum units,
+    // and the class sections I may choose (only the open term's)
     public function sections(Request $request)
     {
         $student = $request->user()->student()->with('program')->firstOrFail();
+        $open = EnrollmentPeriod::current();
 
         return [
+            'open_period' => $open,
+            'next_period' => $open ? null : EnrollmentPeriod::upcoming(),
             'max_units' => $student->max_units,
             'sections' => EnrollmentFlow::sectionsFor($student),
         ];

@@ -1,33 +1,33 @@
 {{-- MY ENROLLMENT (student): /my-enrollment = my term requests, ?create=1 = request form.
-     One request = the subjects of ONE term, up to my maximum units. A sent request cannot be changed.
+     One request = the subjects of ONE term, up to my maximum units, only while that term's
+     enrollment period is open (the term is fixed: it is the open one). A sent request cannot be changed.
      Flow: pending -> dean_recommended -> approved -> enrolled (or rejected with a remark). --}}
 @extends('layouts.app')
 @section('title', 'My Enrollment')
 @section('content')
+
+{{-- Shown on both pages when no period is open --}}
+@php
+    $closedNotice = $next
+        ? "Enrollment is not yet open. Enrollment for {$next->term} opens on {$next->opens_on->format('F j, Y')}."
+        : 'Enrollment is not yet open.';
+@endphp
+
 @if (request()->has('create'))
 
     {{-- PAGE 2: form only --}}
-    <h1>Enroll for a term</h1>
+    <h1>Enroll for {{ $open?->term ?? 'a term' }}</h1>
     <p><a href="{{ route('self-enrollments.index') }}">&larr; Back to My Enrollment</a></p>
-    <p>Maximum: <strong>{{ $student->max_units }} units</strong> per term.</p>
 
-    @if ($terms->isEmpty())
-        <p>There are no class sections you can choose yet.</p>
+    @if (! $open)
+        <p><strong>{{ $closedNotice }}</strong></p>
+    @elseif ($sections->isEmpty())
+        <p>There are no class sections you can choose for {{ $open->term }}.</p>
     @else
-        {{-- Step 1: choose the term (reloads the page with that term's subjects) --}}
-        <form method="GET" action="{{ route('self-enrollments.index') }}">
-            <input type="hidden" name="create" value="1">
-            <label>Term
-                <select name="term" onchange="this.form.submit()">
-                    @foreach ($terms->keys() as $key)
-                        <option value="{{ $key }}" @selected($key === $term)>{{ str_replace('|', ' ', $key) }}</option>
-                    @endforeach
-                </select>
-            </label>
-            <noscript><button type="submit">Show subjects</button></noscript>
-        </form>
+        <p>Enrollment is open until {{ $open->closes_on->format('F j, Y') }}.
+           Maximum: <strong>{{ $student->max_units }} units</strong>.</p>
 
-        {{-- Step 2: tick the subjects of that term, then send ONE request --}}
+        {{-- Tick the subjects, then send ONE request --}}
         <form method="POST" action="{{ route('self-enrollments.store') }}"
               onsubmit="return confirm('Send this request? You cannot change it after.')">
             @csrf
@@ -62,7 +62,13 @@
        (maximum {{ $student->max_units }} units per term)</p>
     <p>Your request goes to the Dean, then the President, then the Registrar.
        Only an "Enrolled" request is official and appears in My Schedule.</p>
-    <p><a href="{{ route('self-enrollments.index', ['create' => 1]) }}">+ Enroll for a term</a></p>
+
+    @if ($open)
+        <p>Enrollment for {{ $open->term }} is open until {{ $open->closes_on->format('F j, Y') }}.
+           <a href="{{ route('self-enrollments.index', ['create' => 1]) }}">+ Enroll for {{ $open->term }}</a></p>
+    @else
+        <p><strong>{{ $closedNotice }}</strong></p>
+    @endif
 
     <table border="1" cellpadding="6">
         <tr>

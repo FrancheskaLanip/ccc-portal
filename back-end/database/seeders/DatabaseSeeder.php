@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Announcement;
 use App\Models\ClassSection;
 use App\Models\Enrollment;
+use App\Models\EnrollmentPeriod;
 use App\Models\EnrollmentRequest;
 use App\Models\Program;
 use App\Models\Student;
@@ -204,6 +205,15 @@ class DatabaseSeeder extends Seeder
                 'room' => $room,
             ]);
         }
+
+        // Enrollment for the 2nd semester opens on Dec 20 and closes on Jan 5 (both days included).
+        // Until then, students see "Enrollment is not yet open."
+        EnrollmentPeriod::create([
+            'school_year' => '2026-2027',
+            'semester' => '2nd',
+            'opens_on' => '2026-12-20',
+            'closes_on' => '2027-01-05',
+        ]);
 
         // 1st semester, 1st year: the registrar enrolls the students directly.
         // One enrollment request per student for the term (status 'enrolled'), then one row per subject.

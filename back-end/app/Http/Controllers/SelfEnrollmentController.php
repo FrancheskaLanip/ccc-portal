@@ -2,16 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EnrollmentPeriod;
 use App\Support\EnrollmentFlow;
 use Illuminate\Http\Request;
 
 // CONTROLLER (web version): a student (2nd semester onward) requests the subjects of ONE term,
-// up to their maximum units. The request then goes dean -> president -> registrar
-// (see App\Support\EnrollmentFlow). A sent request cannot be changed.
+// up to their maximum units, while that term's enrollment period is open.
+// The request then goes dean -> president -> registrar (see App\Support\EnrollmentFlow).
+// A sent request cannot be changed.
 class SelfEnrollmentController extends Controller
 {
-    // READ: my requests with their subjects, status and remarks.
-    // ?create=1 shows the form; &term=2026-2027|2nd chooses the term to list the subjects of.
+    // READ: my requests with their subjects, status and remarks; ?create=1 shows the form
     public function index(Request $request)
     {
         $student = $request->user()->student()->with('program')->firstOrFail();
@@ -19,14 +20,12 @@ class SelfEnrollmentController extends Controller
         // RLS: the database only returns this student's own requests
         $requests = EnrollmentFlow::requestsOf($student);
 
-        // Sections grouped by term, e.g. "2026-2027|2nd" => [sections...]
-        $terms = EnrollmentFlow::sectionsFor($student)
-            ->groupBy(fn ($s) => $s->school_year.'|'.$s->semester);
+        // The term is fixed: it is the one whose enrollment is open today (or none)
+        $open = EnrollmentPeriod::current();
+        $next = $open ? null : EnrollmentPeriod::upcoming();
+        $sections = EnrollmentFlow::sectionsFor($student);
 
-        $term = $request->query('term', $terms->keys()->first());
-        $sections = $terms->get($term, collect());
-
-        return view('self_enrollments.index', compact('student', 'requests', 'terms', 'term', 'sections'));
+        return view('self_enrollments.index', compact('student', 'requests', 'open', 'next', 'sections'));
     }
 
     // CREATE: send ONE request with the ticked subjects (status pending)

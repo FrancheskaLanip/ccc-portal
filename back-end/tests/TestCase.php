@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Models\ClassSection;
+use App\Models\EnrollmentPeriod;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\User;
@@ -91,11 +92,43 @@ abstract class TestCase extends BaseTestCase
             ->where('semester', '2nd')->firstOrFail();
     }
 
+    // Make enrollment for one term open today (from yesterday to next week, Philippine dates).
+    // The other periods are removed first, because two periods cannot overlap.
+    protected function openEnrollment(string $schoolYear = '2026-2027', string $semester = '2nd'): EnrollmentPeriod
+    {
+        return $this->setPeriod($schoolYear, $semester, -1, 7);
+    }
+
+    // A period that opens $from days from today and closes $to days from today
+    protected function setPeriod(string $schoolYear, string $semester, int $from, int $to): EnrollmentPeriod
+    {
+        $today = now(EnrollmentPeriod::TIMEZONE)->startOfDay();
+
+        return $this->asDb($this->user('registrar@ccc.test'), null, function () use ($schoolYear, $semester, $from, $to, $today) {
+            EnrollmentPeriod::query()->delete();
+
+            return EnrollmentPeriod::create([
+                'school_year' => $schoolYear,
+                'semester' => $semester,
+                'opens_on' => $today->copy()->addDays($from)->toDateString(),
+                'closes_on' => $today->copy()->addDays($to)->toDateString(),
+            ]);
+        });
+    }
+
     // A student sends ONE term request through the API. Returns the JSON response.
     // $sections: section ids or 2nd-semester subject codes (e.g. ['GE103']).
-    protected function sendRequest(string $studentNumber, array $sections)
+    // Enrollment for the term of the first section is opened first, unless $open is false.
+    protected function sendRequest(string $studentNumber, array $sections, bool $open = true)
     {
         $ids = array_map(fn ($s) => is_int($s) ? $s : $this->secondSem($s)->id, $sections);
+
+        if ($open) {
+            $first = ClassSection::find($ids[0]);
+            if ($first && ! EnrollmentPeriod::isOpenFor($first->school_year, $first->semester)) {
+                $this->openEnrollment($first->school_year, $first->semester);
+            }
+        }
 
         return $this->actingAs($this->student($studentNumber)->user)
             ->postJson('/api/self-enrollments', ['class_section_ids' => $ids]);
