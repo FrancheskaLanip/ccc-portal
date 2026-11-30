@@ -33,7 +33,7 @@ class AuthController extends Controller
         ]);
 
         // Which roles may use which login option
-        $allowed = ['student' => ['student'], 'faculty' => ['faculty'], 'staff' => ['registrar', 'admin']];
+        $allowed = ['student' => ['student'], 'faculty' => ['faculty'], 'staff' => ['registrar', 'admin', 'dean', 'president']];
 
         // Students log in with their student number, everyone else with email
         $email = $request->portal === 'student'

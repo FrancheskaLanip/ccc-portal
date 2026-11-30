@@ -53,6 +53,24 @@ class DatabaseSeeder extends Seeder
             'credentials_sent_at' => now(),
         ]);
 
+        // Enrollment approval flow (2nd semester onward): student -> dean -> president -> registrar.
+        // One dean handles all programs for now.
+        User::forceCreate([
+            'name' => 'Dean',
+            'email' => 'dean@ccc.test',
+            'password' => Hash::make('password'),
+            'role' => 'dean',
+            'credentials_sent_at' => now(),
+        ]);
+
+        User::forceCreate([
+            'name' => 'President',
+            'email' => 'president@ccc.test',
+            'password' => Hash::make('password'),
+            'role' => 'president',
+            'credentials_sent_at' => now(),
+        ]);
+
         // Two sample programs
         $bspa = Program::create([
             'code' => 'BSPA',
@@ -112,6 +130,10 @@ class DatabaseSeeder extends Seeder
             ['PA101', 'Introduction to Public Administration', 3],
             ['PA102', 'Public Policy Analysis', 3],
             ['MW101', 'Fundamentals of Midwifery', 4],
+            // offered in the 2nd semester (students request these themselves)
+            ['GE103', 'Mathematics in the Modern World', 3],
+            ['PA103', 'Philippine Administrative Thought', 3],
+            ['MW102', 'Care of the Mother and Newborn', 4],
         ] as [$code, $title, $units]) {
             $subjects[$code] = Subject::create(['code' => $code, 'title' => $title, 'units' => $units]);
         }
@@ -123,15 +145,21 @@ class DatabaseSeeder extends Seeder
             $subjects['PE101']->id => ['year_level' => 1],
             $subjects['PA101']->id => ['year_level' => 1],
             $subjects['PA102']->id => ['year_level' => 1],
+            $subjects['GE103']->id => ['year_level' => 1],
+            $subjects['PA103']->id => ['year_level' => 1],
         ]);
         $bsm->subjects()->attach([
             $subjects['GE101']->id => ['year_level' => 1],
             $subjects['GE102']->id => ['year_level' => 1],
             $subjects['PE101']->id => ['year_level' => 1],
             $subjects['MW101']->id => ['year_level' => 1],
+            $subjects['GE103']->id => ['year_level' => 1],
+            $subjects['MW102']->id => ['year_level' => 1],
         ]);
 
-        // Class sections for 1st semester, with a schedule (PA102 is handled by the second faculty)
+        // Class sections for 1st semester, with a schedule (PA102 is handled by the second faculty).
+        // PA102 is on Thursday: on Monday 08:00 it clashed with Juan's GE101, and the
+        // student schedule trigger now refuses that.
         $sections = [];
         foreach ([
             // code => [faculty, day, start, end, room]
@@ -139,7 +167,7 @@ class DatabaseSeeder extends Seeder
             'GE102' => [$faculty, 'Mon', '09:30', '11:00', '101'],
             'PA101' => [$faculty, 'Tue', '08:00', '09:30', '102'],
             'MW101' => [$faculty, 'Wed', '08:00', '10:00', '201'],
-            'PA102' => [$faculty2, 'Mon', '08:00', '09:30', '102'],
+            'PA102' => [$faculty2, 'Thu', '08:00', '09:30', '102'],
         ] as $code => [$teacher, $day, $start, $end, $room]) {
             $sections[$code] = ClassSection::create([
                 'subject_id' => $subjects[$code]->id,
@@ -155,11 +183,34 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-        // Enroll the students (a database trigger creates an empty grade row for each enrollment)
+        // 2nd semester sections: students request these themselves (approval flow).
+        // PA103 overlaps GE103 on purpose, to show the student schedule conflict check.
+        foreach ([
+            'GE103' => [$faculty, 'Mon', '08:00', '09:30', '101'],
+            'PA103' => [$faculty2, 'Mon', '08:30', '10:00', '103'],
+            'MW102' => [$faculty, 'Tue', '08:00', '10:00', '201'],
+        ] as $code => [$teacher, $day, $start, $end, $room]) {
+            ClassSection::create([
+                'subject_id' => $subjects[$code]->id,
+                'faculty_id' => $teacher->id,
+                'section_name' => 'A',
+                'school_year' => '2026-2027',
+                'semester' => '2nd',
+                'max_students' => 40,
+                'day' => $day,
+                'start_time' => $start,
+                'end_time' => $end,
+                'room' => $room,
+            ]);
+        }
+
+        // 1st semester, 1st year: the registrar enrolls the students directly (status 'enrolled').
+        // A database trigger creates an empty grade row for each official enrollment.
         $enroll = function (Student $student, string $code) use ($sections) {
             return Enrollment::create([
                 'student_id' => $student->id,
                 'class_section_id' => $sections[$code]->id,
+                'status' => 'enrolled',
             ]);
         };
 

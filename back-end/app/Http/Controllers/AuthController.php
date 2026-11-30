@@ -35,7 +35,7 @@ class AuthController extends Controller
         $allowed = [
             'student' => ['student'],
             'faculty' => ['faculty'],
-            'staff' => ['registrar', 'admin'],
+            'staff' => ['registrar', 'admin', 'dean', 'president'],
         ];
 
         // Students log in with their student number, everyone else with email

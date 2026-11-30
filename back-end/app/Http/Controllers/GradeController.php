@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ClassSection;
+use App\Models\Enrollment;
 use App\Models\Grade;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -28,7 +29,7 @@ class GradeController extends Controller
             // a faculty cannot open someone else's section
             abort_unless($section->faculty_id === $request->user()->id, 403);
 
-            $enrollments = $section->enrollments()->with(['student', 'grade'])->get()
+            $enrollments = $section->enrollments()->whereIn('status', Enrollment::OFFICIAL)->with(['student', 'grade'])->get()
                 ->sortBy(fn ($e) => $e->student->last_name);
         }
 

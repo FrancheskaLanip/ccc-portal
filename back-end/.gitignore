@@ -3,6 +3,8 @@
 .env
 .env.backup
 .env.production
+.env.testing
+.env.staging
 .phpactor.json
 .phpunit.result.cache
 /.codex
@@ -28,3 +30,4 @@ Thumbs.db
 backups/
 backup.bat
 *.zip
+/backups

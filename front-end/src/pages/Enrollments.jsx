@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, errorText } from "../csrf";
 
 export default function Enrollments() {
@@ -189,15 +189,18 @@ export default function Enrollments() {
                   <td>{en.grade?.grade ?? "-"}</td>
                   <td>{en.grade?.remarks ?? "-"}</td>
                   <td>
-                    {en.status === "enrolled" ? (
+                    {en.status === "enrolled" && (
                       <button className="small danger" onClick={() => setStatus(en, "dropped")}>
                         Drop
                       </button>
-                    ) : (
+                    )}
+                    {en.status === "dropped" && (
                       <button className="small light" onClick={() => setStatus(en, "enrolled")}>
                         Re-enroll
                       </button>
                     )}
+                    {/* A student request is handled on the Approvals page */}
+                    {en.status !== "enrolled" && en.status !== "dropped" && <Link to="/approvals">Approvals</Link>}
                   </td>
                 </tr>
               ))}

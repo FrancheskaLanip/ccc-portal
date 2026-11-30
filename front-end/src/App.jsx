@@ -14,6 +14,10 @@ import Enrollments from "./pages/Enrollments";
 import Announcements from "./pages/Announcements";
 import MyClasses from "./pages/MyClasses";
 import ChangePassword from "./pages/ChangePassword";
+import SelfEnrollment from "./pages/SelfEnrollment";
+import MySchedule from "./pages/MySchedule";
+import MyGrades from "./pages/MyGrades";
+import Approvals from "./pages/Approvals";
 
 export default function App() {
   return (
@@ -34,6 +38,10 @@ export default function App() {
           <Route path="/enrollments" element={<Enrollments />} />
           <Route path="/announcements" element={<Announcements />} />
           <Route path="/my-classes" element={<MyClasses />} />
+          <Route path="/my-schedule" element={<MySchedule />} />
+          <Route path="/my-grades" element={<MyGrades />} />
+          <Route path="/my-enrollment" element={<SelfEnrollment />} />
+          <Route path="/approvals" element={<Approvals />} />
           <Route path="/password/change" element={<ChangePassword />} />
         </Route>
 

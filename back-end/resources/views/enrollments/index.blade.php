@@ -59,18 +59,23 @@
                 <td>{{ $enrollment->grade?->grade ?? '-' }}</td>
                 <td>{{ $enrollment->grade?->remarks ?? '-' }}</td>
                 <td>
-                    <form method="POST" action="{{ route('enrollments.update', $enrollment) }}" style="display:inline"
-                          onsubmit="return confirm('Are you sure?')">
-                        @csrf
-                        @method('PUT')
-                        @if ($enrollment->status === 'enrolled')
-                            <input type="hidden" name="status" value="dropped">
-                            <button type="submit">Drop</button>
-                        @else
-                            <input type="hidden" name="status" value="enrolled">
-                            <button type="submit">Re-enroll</button>
-                        @endif
-                    </form>
+                    @if (in_array($enrollment->status, ['enrolled', 'dropped']))
+                        <form method="POST" action="{{ route('enrollments.update', $enrollment) }}" style="display:inline"
+                              onsubmit="return confirm('Are you sure?')">
+                            @csrf
+                            @method('PUT')
+                            @if ($enrollment->status === 'enrolled')
+                                <input type="hidden" name="status" value="dropped">
+                                <button type="submit">Drop</button>
+                            @else
+                                <input type="hidden" name="status" value="enrolled">
+                                <button type="submit">Re-enroll</button>
+                            @endif
+                        </form>
+                    @else
+                        {{-- A student request: it is handled on the Approvals page --}}
+                        <a href="{{ route('approvals.index') }}">Approvals</a>
+                    @endif
                 </td>
             </tr>
         @empty

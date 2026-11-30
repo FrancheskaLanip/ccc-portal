@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ClassSection;
+use App\Models\Enrollment;
 use App\Models\Grade;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -27,7 +28,9 @@ class GradeController extends Controller
     {
         abort_unless($section->faculty_id === $request->user()->id, 403);
 
+        // only official rows (the database policy also hides requests from faculty)
         return $section->enrollments()
+            ->whereIn('status', Enrollment::OFFICIAL)
             ->with(['student:id,student_number,first_name,last_name', 'grade'])
             ->get()
             ->sortBy(fn ($e) => $e->student->last_name)

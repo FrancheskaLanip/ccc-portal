@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 
 // CONTROLLER: prepares the data for the dashboard page (so the view has no logic).
+// A student's schedule and grades are on their own pages (MyRecordsController).
 class DashboardController extends Controller
 {
     public function index(Request $request)
@@ -16,11 +17,6 @@ class DashboardController extends Controller
             ? $user->student()->with('program')->first()
             : null;
 
-        // A student's subjects: each enrollment with its subject, faculty and grade
-        $enrollments = $student
-            ? $student->enrollments()->with(['classSection.subject', 'classSection.faculty', 'grade'])->get()
-            : collect();
-
-        return view('dashboard', compact('student', 'enrollments'));
+        return view('dashboard', compact('student'));
     }
 }

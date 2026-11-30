@@ -102,15 +102,13 @@ function StaffDashboard({ role }) {
 
 function StudentDashboard({ user }) {
   const [student, setStudent] = useState(null);
-  const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Schedule and grades are on their own pages (My Schedule, My Grades)
   useEffect(() => {
-    Promise.all([api("/my-student").catch(() => null), api("/my-subjects").catch(() => [])])
-      .then(([s, subs]) => {
-        setStudent(s);
-        setSubjects(subs || []);
-      })
+    api("/my-student")
+      .catch(() => null)
+      .then((s) => setStudent(s))
       .finally(() => setLoading(false));
   }, []);
 
@@ -166,48 +164,22 @@ function StudentDashboard({ user }) {
       </div>
 
       <section className="dash-panel" style={{ marginTop: 18 }}>
-        <h3>My subjects</h3>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Subject</th>
-                <th>Units</th>
-                <th>Section</th>
-                <th>Term</th>
-                <th>Schedule</th>
-                <th>Faculty</th>
-                <th>Status</th>
-                <th>Grade</th>
-                <th>Remarks</th>
-              </tr>
-            </thead>
-            <tbody>
-              {subjects.length === 0 && (
-                <tr>
-                  <td colSpan="9">You are not enrolled in any subject yet.</td>
-                </tr>
-              )}
-              {subjects.map((en) => (
-                <tr key={en.id}>
-                  <td>
-                    {en.class_section.subject.code} - {en.class_section.subject.title}
-                  </td>
-                  <td>{en.class_section.subject.units}</td>
-                  <td>{en.class_section.section_name}</td>
-                  <td>
-                    {en.class_section.school_year} {en.class_section.semester}
-                  </td>
-                  <td>{en.class_section.schedule}</td>
-                  <td>{en.class_section.faculty.name}</td>
-                  <td>{en.status}</td>
-                  <td>{en.grade?.grade ?? "-"}</td>
-                  <td>{en.grade?.remarks ?? "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="dash-panel-head">
+          <h3>My records</h3>
         </div>
+        <p className="muted">
+          <Link to="/my-schedule" className="dash-link">
+            My Schedule
+          </Link>{" "}
+          ·{" "}
+          <Link to="/my-grades" className="dash-link">
+            My Grades
+          </Link>{" "}
+          ·{" "}
+          <Link to="/my-enrollment" className="dash-link">
+            My Enrollment
+          </Link>
+        </p>
       </section>
     </>
   );
@@ -247,6 +219,49 @@ function FacultyDashboard({ user }) {
   );
 }
 
+// Dean and president: their approval queue
+function ApproverDashboard({ user }) {
+  const [count, setCount] = useState(null);
+
+  useEffect(() => {
+    api("/approvals")
+      .then((q) => setCount((q || []).length))
+      .catch(() => setCount(0));
+  }, []);
+
+  return (
+    <div className="panel-grid">
+      <section className="dash-panel">
+        <h3>My account</h3>
+        <dl className="info-list">
+          <div>
+            <dt>Name</dt>
+            <dd>{user.name}</dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd>{user.email}</dd>
+          </div>
+          <div>
+            <dt>Role</dt>
+            <dd style={{ textTransform: "capitalize" }}>{user.role}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="dash-panel">
+        <div className="dash-panel-head">
+          <h3>Approvals</h3>
+          <Link to="/approvals" className="dash-link">
+            Open approvals
+          </Link>
+        </div>
+        <p className="muted">{count === null ? "Loading..." : count + " request(s) waiting for you."}</p>
+      </section>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const location = useLocation();
@@ -264,6 +279,7 @@ export default function Dashboard() {
       {(user.role === "admin" || user.role === "registrar") && <StaffDashboard role={user.role} />}
       {user.role === "student" && <StudentDashboard user={user} />}
       {user.role === "faculty" && <FacultyDashboard user={user} />}
+      {(user.role === "dean" || user.role === "president") && <ApproverDashboard user={user} />}
     </div>
   );
 }

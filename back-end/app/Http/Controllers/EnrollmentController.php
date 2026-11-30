@@ -5,15 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\ClassSection;
 use App\Models\Enrollment;
 use App\Models\Student;
-use Illuminate\Database\QueryException;
+use App\Support\EnrollmentFlow;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
-// CONTROLLER (web version): the registrar enrolls students in class sections,
+// CONTROLLER (web version): the registrar enrolls students directly (1st year, 1st semester),
 // and can drop a student or re-enroll a dropped one.
+// Requests from students (2nd semester onward) go through ApprovalController instead.
 class EnrollmentController extends Controller
 {
-    // READ: the enrollment form + the list of all enrollments
+    // READ: the enrollment form + the list of all enrollments (requests included)
     public function index()
     {
         $enrollments = Enrollment::with(['student', 'classSection.subject', 'classSection.faculty', 'grade'])
@@ -29,7 +31,7 @@ class EnrollmentController extends Controller
         return view('enrollments.index', compact('enrollments', 'students', 'sections'));
     }
 
-    // CREATE: enroll one student in one section
+    // CREATE: enroll one student in one section (official right away)
     public function store(Request $request)
     {
         $data = $request->validate([
@@ -41,11 +43,8 @@ class EnrollmentController extends Controller
             'class_section_id.unique' => 'This student is already enrolled in that section.',
         ]);
 
-        try {
-            Enrollment::create($data);   // a database trigger also creates the blank grade row
-        } catch (QueryException $e) {
-            return $this->friendlyError($e);
-        }
+        // Database triggers check the seats and the schedule, then create the blank grade row
+        EnrollmentFlow::save(fn () => Enrollment::create($data + ['status' => 'enrolled']));
 
         return redirect()->route('enrollments.index')->with('success', 'Student enrolled.');
     }
@@ -55,27 +54,19 @@ class EnrollmentController extends Controller
     {
         $data = $request->validate(['status' => ['required', Rule::in(['enrolled', 'dropped'])]]);
 
-        try {
-            $enrollment->update(['status' => $data['status']]);
-        } catch (QueryException $e) {
-            return $this->friendlyError($e);
+        if (! in_array($enrollment->status, Enrollment::OFFICIAL)) {
+            throw ValidationException::withMessages(['status' => 'This is a student request. Use the Approvals page.']);
         }
 
-        // Dropped students get the remark "Dropped"; a re-enrolled student's remark is cleared
-        // (a database trigger then works out Passed/Failed again if a grade exists)
-        $enrollment->grade()->update(['remarks' => $data['status'] === 'dropped' ? 'Dropped' : null]);
+        EnrollmentFlow::save(function () use ($enrollment, $data) {
+            $enrollment->update(['status' => $data['status']]);
+
+            // Dropped students get the remark "Dropped"; a re-enrolled student's remark is cleared
+            // (a database trigger then works out Passed/Failed again if a grade exists)
+            $enrollment->grade()->update(['remarks' => $data['status'] === 'dropped' ? 'Dropped' : null]);
+        });
 
         return redirect()->route('enrollments.index')
             ->with('success', $data['status'] === 'dropped' ? 'Student dropped.' : 'Student re-enrolled.');
-    }
-
-    // Turn the database trigger's "section is full" error into a friendly message
-    private function friendlyError(QueryException $e)
-    {
-        if (str_contains($e->getMessage(), 'is full')) {
-            return back()->withInput()->withErrors(['class_section_id' => 'This class section is already full.']);
-        }
-
-        throw $e;   // anything else is a real problem: show it
     }
 }

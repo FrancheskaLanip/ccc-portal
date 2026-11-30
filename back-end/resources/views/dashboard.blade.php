@@ -23,30 +23,6 @@
             <p>Wait for the registrar to officially enroll you.</p>
         @endif
 
-        {{-- MY SUBJECTS: the student's enrollments with their schedule and grades --}}
-        <h2>My Subjects</h2>
-        <table border="1" cellpadding="6">
-            <tr>
-                <th>Subject</th><th>Units</th><th>Section</th><th>Term</th><th>Schedule</th>
-                <th>Faculty</th><th>Status</th><th>Grade</th><th>Remarks</th>
-            </tr>
-            @forelse ($enrollments as $enrollment)
-                <tr>
-                    <td>{{ $enrollment->classSection->subject->code }} - {{ $enrollment->classSection->subject->title }}</td>
-                    <td>{{ $enrollment->classSection->subject->units }}</td>
-                    <td>{{ $enrollment->classSection->section_name }}</td>
-                    <td>{{ $enrollment->classSection->school_year }} {{ $enrollment->classSection->semester }}</td>
-                    {{-- schedule comes from getScheduleAttribute() in the ClassSection model --}}
-                    <td>{{ $enrollment->classSection->schedule }}</td>
-                    <td>{{ $enrollment->classSection->faculty->name }}</td>
-                    <td>{{ $enrollment->status }}</td>
-                    <td>{{ $enrollment->grade?->grade ?? '-' }}</td>
-                    <td>{{ $enrollment->grade?->remarks ?? '-' }}</td>
-                </tr>
-            @empty
-                <tr><td colspan="9">You are not enrolled in any subject yet.</td></tr>
-            @endforelse
-        </table>
     @endif
 
     {{-- Links for admin and registrar only --}}
@@ -57,6 +33,18 @@
         <p><a href="{{ route('subjects.index') }}">Subjects</a></p>
         <p><a href="{{ route('class-sections.index') }}">Class Sections</a></p>
         <p><a href="{{ route('enrollments.index') }}">Enrollments</a></p>
+    @endif
+
+    {{-- Student: schedule, grades and subject requests (each on its own page) --}}
+    @if (auth()->user()->role === 'student')
+        <p><a href="{{ route('my-schedule') }}">My Schedule</a></p>
+        <p><a href="{{ route('my-grades') }}">My Grades</a></p>
+        <p><a href="{{ route('self-enrollments.index') }}">My Enrollment (request subjects)</a></p>
+    @endif
+
+    {{-- Dean, president, registrar and admin: the approval queue --}}
+    @if (in_array(auth()->user()->role, ['dean', 'president', 'registrar', 'admin']))
+        <p><a href="{{ route('approvals.index') }}">Approvals</a></p>
     @endif
 
     {{-- Link for faculty only --}}

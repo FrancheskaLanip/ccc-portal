@@ -4,6 +4,8 @@
 // Flow of a request: route -> middleware -> controller -> model -> view.
 
 use App\Http\Controllers\AnnouncementController;
+use App\Http\Controllers\MyRecordsController;
+use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClassSectionController;
 use App\Http\Controllers\DashboardController;
@@ -12,6 +14,7 @@ use App\Http\Controllers\GradeController;
 use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProgramController;
+use App\Http\Controllers\SelfEnrollmentController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\UserController;
@@ -73,6 +76,24 @@ Route::middleware('auth')->group(function () {
         Route::resource('announcements', AnnouncementController::class)->only(['store', 'update', 'destroy']);
     });
 
+    // Student only
+    Route::middleware('role:student')->group(function () {
+        // My Schedule and My Grades are two separate pages
+        Route::get('/my-schedule', [MyRecordsController::class, 'schedule'])->name('my-schedule');
+        Route::get('/my-grades', [MyRecordsController::class, 'grades'])->name('my-grades');
+
+        // My Enrollment (2nd semester onward): request subjects, see the status and remarks
+        Route::get('/my-enrollment', [SelfEnrollmentController::class, 'index'])->name('self-enrollments.index');
+        Route::post('/my-enrollment', [SelfEnrollmentController::class, 'store'])->name('self-enrollments.store');
+        Route::patch('/my-enrollment/{enrollment}/resubmit', [SelfEnrollmentController::class, 'resubmit'])->name('self-enrollments.resubmit');
+    });
+
+    // Approval queue: dean -> president -> registrar (admin can do the registrar step)
+    Route::middleware('role:dean,president,registrar,admin')->group(function () {
+        Route::get('/approvals', [ApprovalController::class, 'index'])->name('approvals.index');
+        Route::patch('/approvals/{enrollment}', [ApprovalController::class, 'update'])->name('approvals.update');
+    });
+
     // Faculty only: see my own classes and encode grades
     Route::middleware('role:faculty')->group(function () {
         Route::get('/my-classes', [GradeController::class, 'index'])->name('my-classes');
@@ -104,8 +125,24 @@ Route::prefix('api')->group(function () {
         // Everyone logged in can read announcements (the database filters what each role sees)
         Route::get('/announcements', [Api\AnnouncementController::class, 'index'])->name('api.announcements.index');
 
-        // Student only: my subjects with schedule and grades
-        Route::get('/my-subjects', [Api\StudentController::class, 'subjects'])->middleware('role:student');
+        // Student only
+        Route::middleware('role:student')->group(function () {
+            // My Schedule and My Grades (two separate pages in React)
+            Route::get('/my-schedule', [Api\MyRecordsController::class, 'schedule']);
+            Route::get('/my-grades', [Api\MyRecordsController::class, 'grades']);
+
+            // My Enrollment (2nd semester onward): request subjects, see the status and remarks
+            Route::get('/self-enrollments', [Api\SelfEnrollmentController::class, 'index']);
+            Route::get('/self-enrollments/sections', [Api\SelfEnrollmentController::class, 'sections']);
+            Route::post('/self-enrollments', [Api\SelfEnrollmentController::class, 'store']);
+            Route::patch('/self-enrollments/{enrollment}/resubmit', [Api\SelfEnrollmentController::class, 'resubmit']);
+        });
+
+        // Approval queue: dean -> president -> registrar (admin can do the registrar step)
+        Route::middleware('role:dean,president,registrar,admin')->group(function () {
+            Route::get('/approvals', [Api\ApprovalController::class, 'index']);
+            Route::patch('/approvals/{enrollment}', [Api\ApprovalController::class, 'update']);
+        });
 
         // Faculty only: my classes and grade encoding
         Route::middleware('role:faculty')->group(function () {

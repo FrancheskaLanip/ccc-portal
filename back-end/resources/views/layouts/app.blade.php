@@ -22,6 +22,15 @@
         @if (auth()->user()->role === 'faculty')
         | <a href="{{ route('my-classes') }}">My Classes</a>
         @endif
+        {{-- Enrollment approval flow --}}
+        @if (auth()->user()->role === 'student')
+        | <a href="{{ route('my-schedule') }}">My Schedule</a>
+        | <a href="{{ route('my-grades') }}">My Grades</a>
+        | <a href="{{ route('self-enrollments.index') }}">My Enrollment</a>
+        @endif
+        @if (in_array(auth()->user()->role, ['dean', 'president', 'registrar', 'admin']))
+        | <a href="{{ route('approvals.index') }}">Approvals</a>
+        @endif
         <form method="POST" action="{{ route('logout') }}" style="display:inline">
             @csrf
             <button type="submit">Logout</button>

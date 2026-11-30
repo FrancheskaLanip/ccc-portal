@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 // CONTROLLER (API version): CRUD for students, answers with JSON for React.
+// A student's schedule and grades are in Api\MyRecordsController.
 class StudentController extends Controller
 {
     // Validation rules shared by store() and update() (DRY: written once)
@@ -47,16 +48,6 @@ class StudentController extends Controller
     public function mine(Request $request)
     {
         return $request->user()->student()->with('program')->first();
-    }
-
-    // The logged-in student's subjects with schedule, faculty and grade (for the dashboard)
-    public function subjects(Request $request)
-    {
-        $student = $request->user()->student;
-
-        return $student
-            ? $student->enrollments()->with(['classSection.subject', 'classSection.faculty:id,name', 'grade'])->get()
-            : [];
     }
 
     // CREATE: save a new student and their login account

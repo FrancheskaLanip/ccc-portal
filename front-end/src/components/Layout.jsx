@@ -104,14 +104,20 @@ const SUBJECTS = { to: "/subjects", label: "Subjects", icon: "subjects" };
 const SECTIONS = { to: "/class-sections", label: "Class Sections", icon: "calendar" };
 const ENROLLMENTS = { to: "/enrollments", label: "Enrollments", icon: "clipboard" };
 const CLASSES = { to: "/my-classes", label: "My Classes", icon: "calendar" };
+const MY_SCHEDULE = { to: "/my-schedule", label: "My Schedule", icon: "calendar" };
+const MY_GRADES = { to: "/my-grades", label: "My Grades", icon: "subjects" };
+const MY_ENROLLMENT = { to: "/my-enrollment", label: "My Enrollment", icon: "clipboard" };
+const APPROVALS = { to: "/approvals", label: "Approvals", icon: "clipboard" };
 const ANNOUNCEMENTS = { to: "/announcements", label: "Announcements", icon: "bell" };
 const PASSWORD = { to: "/password/change", label: "Change password", icon: "password" };
 
 const MENU = {
-  student: [DASH, ANNOUNCEMENTS],
+  student: [DASH, MY_SCHEDULE, MY_GRADES, MY_ENROLLMENT, ANNOUNCEMENTS],
   faculty: [DASH, CLASSES, ANNOUNCEMENTS],
-  registrar: [DASH, STUDENTS, PROGRAMS, SUBJECTS, SECTIONS, ENROLLMENTS, ANNOUNCEMENTS],
-  admin: [DASH, STUDENTS, PROGRAMS, SUBJECTS, SECTIONS, ENROLLMENTS, USERS, ANNOUNCEMENTS],
+  dean: [DASH, APPROVALS, ANNOUNCEMENTS],
+  president: [DASH, APPROVALS, ANNOUNCEMENTS],
+  registrar: [DASH, STUDENTS, PROGRAMS, SUBJECTS, SECTIONS, ENROLLMENTS, APPROVALS, ANNOUNCEMENTS],
+  admin: [DASH, STUDENTS, PROGRAMS, SUBJECTS, SECTIONS, ENROLLMENTS, APPROVALS, USERS, ANNOUNCEMENTS],
 };
 
 export default function Layout() {
