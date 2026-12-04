@@ -71,6 +71,7 @@ function Icon({ name }) {
         <path d="M13.73 21a2 2 0 0 1-3.46 0" />
       </>
     ),
+    chevron: <path d="M6 9l6 6 6-6" />,
     menu: (
       <>
         <path d="M3 6h18" />
@@ -112,19 +113,23 @@ const APPROVALS = { to: "/approvals", label: "Approvals", icon: "clipboard" };
 const ANNOUNCEMENTS = { to: "/announcements", label: "Announcements", icon: "bell" };
 const PASSWORD = { to: "/password/change", label: "Change password", icon: "password" };
 
+// Groups: one sidebar item that opens to show its pages (routes stay the same)
+const SCHEDULING = { label: "Scheduling", icon: "calendar", children: [PROGRAMS, SUBJECTS, SECTIONS] };
+const ENROLLMENT = { label: "Enrollment", icon: "clipboard", children: [PERIODS, ENROLLMENTS, APPROVALS] };
+
 const MENU = {
   student: [DASH, MY_SCHEDULE, MY_GRADES, MY_ENROLLMENT, ANNOUNCEMENTS],
   faculty: [DASH, CLASSES, ANNOUNCEMENTS],
   dean: [DASH, APPROVALS, ANNOUNCEMENTS],
   president: [DASH, APPROVALS, ANNOUNCEMENTS],
-  registrar: [DASH, STUDENTS, PROGRAMS, SUBJECTS, SECTIONS, ENROLLMENTS, PERIODS, APPROVALS, ANNOUNCEMENTS],
-  admin: [DASH, STUDENTS, PROGRAMS, SUBJECTS, SECTIONS, ENROLLMENTS, PERIODS, APPROVALS, USERS, ANNOUNCEMENTS],
+  registrar: [DASH, STUDENTS, SCHEDULING, ENROLLMENT, ANNOUNCEMENTS],
+  admin: [DASH, STUDENTS, SCHEDULING, ENROLLMENT, USERS, ANNOUNCEMENTS],
 };
 
 export default function Layout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [open, setOpen] = useState(() => window.innerWidth > 900); // open on big screens
+  const [openGroup, setOpenGroup] = useState(null); // which sidebar group is expanded
   const user = JSON.parse(localStorage.getItem("user") || "null");
 
   // On small screens, close the sidebar after choosing a page
@@ -154,7 +159,8 @@ export default function Layout() {
 
   // Same rule as the back-end: each role can only open its own pages
   const menu = MENU[user.role] || [];
-  const allowed = [...menu.map((m) => m.to), PASSWORD.to];
+  const pages = menu.flatMap((m) => m.children || [m]); // groups -> their pages
+  const allowed = [...pages.map((m) => m.to), PASSWORD.to];
   if (!allowed.includes(pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
@@ -187,6 +193,28 @@ export default function Layout() {
     </NavLink>
   );
 
+    // A group stays open while you are on one of its pages
+  const group = (g) => {
+    const active = g.children.some((c) => c.to === pathname);
+    const isOpen = active || openGroup === g.label;
+    return (
+      <div key={g.label} className="side-group">
+        <button
+          type="button"
+          className={"side-link side-toggle" + (active ? " has-active" : "")}
+          aria-expanded={isOpen}
+          onClick={() => setOpenGroup(openGroup === g.label ? null : g.label)}
+        >
+          <Icon name={g.icon} />
+          <span>{g.label}</span>
+          <span className={"chevron" + (isOpen ? " up" : "")}>
+            <Icon name="chevron" />
+          </span>
+        </button>
+        {isOpen && <div className="side-sub">{g.children.map(link)}</div>}
+      </div>
+    );
+  };
   return (
     <div className={"shell" + (open ? " nav-open" : "")}>
       <header className="topbar">
@@ -207,7 +235,7 @@ export default function Layout() {
       <aside className={"sidebar" + (open ? " open" : "")}>
         <nav className="side-nav">
           <p className="side-label">Menu</p>
-          {menu.map(link)}
+          {menu.map((m) => (m.children ? group(m) : link(m)))}
 
           <p className="side-label">Account</p>
           {link(PASSWORD)}

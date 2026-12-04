@@ -31,3 +31,5 @@ backups/
 backup.bat
 *.zip
 /backups
+/backup_supabase.bat
+/restore.bat

@@ -477,6 +477,31 @@ button.danger:hover { background: #912018; box-shadow: none; }
 .side-link.active { background: rgba(255, 255, 255, .16); border-left-color: var(--gold); color: #fff; font-weight: 600; }
 .side-link svg { flex: none; }
 
+/* Collapsible sidebar groups */
+.side-group { display: flex; flex-direction: column; gap: 4px; }
+.side-toggle {
+  width: 100%;
+  background: transparent;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.side-toggle:hover { background: rgba(255, 255, 255, .12); }
+.side-toggle.has-active { color: #fff; font-weight: 600; }
+.chevron { margin-left: auto; display: flex; transition: transform .2s; }
+.chevron.up { transform: rotate(180deg); }
+.side-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: 18px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, .15);
+}
+.side-sub .side-link { padding: 9px 12px; font-size: 14px; }
 .side-user {
   padding: 16px;
   border-top: 1px solid rgba(255, 255, 255, .12);
