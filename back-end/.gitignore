@@ -28,8 +28,5 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 backups/
-backup.bat
 *.zip
 /backups
-/backup_supabase.bat
-/restore.bat
