@@ -58,7 +58,7 @@ class MyRecordsTest extends TestCase
         $juan = $this->student('CCC-2026-0001')->user;
 
         $this->actingAs($juan)->get('/my-schedule')->assertOk()->assertSee('PA102')->assertSee('Thu');
-        $this->actingAs($juan)->get('/dashboard')->assertOk()
+        $this->actingAs($juan)->get('/student/dashboard')->assertOk()
             ->assertSee('My Schedule')
             ->assertSee('My Grades')
             ->assertDontSee('PA102');   // the dashboard no longer lists subjects

@@ -12,7 +12,7 @@
         {{-- Role dropdown (students are created in the Students page instead) --}}
         <label>Role
             <select name="role" required>
-                @foreach (['faculty', 'registrar', 'admin'] as $role)
+                @foreach (['faculty', 'registrar', 'admin', 'dean', 'president'] as $role)
                     <option value="{{ $role }}" @selected(old('role') === $role)>{{ ucfirst($role) }}</option>
                 @endforeach
             </select>

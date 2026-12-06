@@ -3,61 +3,51 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Student;
 use App\Models\User;
+use App\Support\LoginGate;
 use App\Support\PasswordRecovery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use App\Support\Rls;
 
-// CONTROLLER (API version): login, logout and passwords for the React site.
+// CONTROLLER (API version): the ONE login, logout and passwords for the React site.
 // It answers with JSON instead of HTML pages.
 class AuthController extends Controller
 {
-    // Who is logged in right now? (React calls this when the page loads)
+    // Who is logged in right now? (React calls this when a page loads)
+    // The answer also has "home": the path of the user's own dashboard.
     public function me(Request $request)
     {
-        return response()->json($request->user()); // "null" when logged out
+        $user = $request->user();
+
+        return response()->json($user ? $this->withHome($user) : null);
     }
 
-    // Check the login sent by React
+    // Check the login sent by React (same rules as the web login)
     public function login(Request $request)
     {
         $request->validate([
-            'login' => ['required', 'string'],
-            'password' => ['required'],
-            'portal' => ['required', Rule::in(['student', 'faculty', 'staff'])],
+            'login' => ['required', 'string', 'max:255'],   // student number or email
+            'password' => ['required', 'string'],
         ]);
 
-        // Which roles may use which login option
-        $allowed = ['student' => ['student'], 'faculty' => ['faculty'], 'staff' => ['registrar', 'admin', 'dean', 'president']];
+        // Student number -> that student's email; email -> the same email; nothing found -> null
+        $email = LoginGate::emailFor($request->login);
 
-        // Students log in with their student number, everyone else with email
-        $email = $request->portal === 'student'
-            ? Rls::asSystem(fn () => Student::with('user')->where('student_number', $request->login)->first()?->user?->email)
-            : $request->login;
-
-        // Unknown login or wrong password -> same error message for both
+        // Unknown account or wrong password -> the SAME error message for both
         if (! $email || ! Auth::attempt(['email' => $email, 'password' => $request->password])) {
-            throw ValidationException::withMessages(['login' => 'Invalid login or password.']);
-        }
-
-        // Correct password but wrong login option -> log out again
-        if (! in_array($request->user()->role, $allowed[$request->portal])) {
-            Auth::logout();
-            throw ValidationException::withMessages(['login' => 'This account cannot log in here. Choose the correct login option.']);
+            throw ValidationException::withMessages(['login' => LoginGate::FAILED]);
         }
 
         // New session id after login (protects against session fixation)
         $request->session()->regenerate();
 
-        return $request->user();   // React saves this user (name, role)
+        // React saves this user (name, role) and opens "home", the user's own dashboard
+        return response()->json($this->withHome($request->user()));
     }
 
-    // Log out and destroy the session
+    // Log out and destroy the session (React then opens the one login page)
     public function logout(Request $request)
     {
         Auth::logout();
@@ -108,5 +98,11 @@ class AuthController extends Controller
         $user->save();
 
         return response()->noContent();
+    }
+
+    // The user as JSON, plus "home" (example: "/student/dashboard") from the one helper LoginGate
+    private function withHome(User $user): array
+    {
+        return $user->toArray() + ['home' => LoginGate::homeUrlFor($user->role)];
     }
 }

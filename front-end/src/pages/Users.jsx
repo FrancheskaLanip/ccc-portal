@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "../csrf";
 
 const EMPTY = { name: "", email: "", role: "faculty" };
-const ROLES = ["faculty", "registrar", "admin"];
+const ROLES = ["faculty", "registrar", "admin", "dean", "president"];
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default function Users() {

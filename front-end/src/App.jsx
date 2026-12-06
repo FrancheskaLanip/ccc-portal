@@ -1,6 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Layout from "./components/Layout";
-import Home from "./pages/Home";
 import Login from "./pages/Login";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
@@ -24,13 +23,22 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Home />} />
+        {/* The home page goes straight to the ONE login page (the same page for every role) */}
+        <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
 
         <Route element={<Layout />}>
+          {/* One dashboard URL per role. Layout lets each user open only their OWN one;
+              any other dashboard (and the old /dashboard) sends them back to their own. */}
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/student/dashboard" element={<Dashboard />} />
+          <Route path="/faculty/dashboard" element={<Dashboard />} />
+          <Route path="/registrar/dashboard" element={<Dashboard />} />
+          <Route path="/dean/dashboard" element={<Dashboard />} />
+          <Route path="/president/dashboard" element={<Dashboard />} />
+          <Route path="/admin/dashboard" element={<Dashboard />} />
           <Route path="/students" element={<Students />} />
           <Route path="/programs" element={<Programs />} />
           <Route path="/users" element={<Users />} />

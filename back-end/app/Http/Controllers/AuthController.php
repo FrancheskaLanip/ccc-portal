@@ -2,80 +2,56 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Student;
+use App\Support\LoginGate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
-use App\Support\Rls;
 
-// CONTROLLER (web version): handles login and logout for the Blade pages.
+// CONTROLLER (web version): the ONE login and the logout for the Blade pages.
+// Every role uses the same login page. After login, LoginGate sends each role to its own dashboard.
 class AuthController extends Controller
 {
-    // Show the login form for the chosen option (?portal=student|faculty|staff)
-    public function showLogin(Request $request)
+    // Show the one login form.
+    // A logged-in user never gets here: the "guest" middleware sends them to their own dashboard.
+    public function showLogin()
     {
-        $portal = $request->query('portal', 'student');
-        // Any other value in the URL -> 404 page
-        abort_unless(in_array($portal, ['student', 'faculty', 'staff']), 404);
-
-        return view('auth.login', compact('portal'));
+        return view('auth.login');
     }
 
     // Check the login form when it is submitted
     public function login(Request $request)
     {
-        // Validation: stop here and show errors if a field is missing or wrong
+        // Validation: stop here and show errors if a field is missing
         $request->validate([
-            'login' => ['required', 'string'],
-            'password' => ['required'],
-            'portal' => ['required', Rule::in(['student', 'faculty', 'staff'])],
+            'login' => ['required', 'string', 'max:255'],   // student number or email
+            'password' => ['required', 'string'],
         ]);
 
-        // Which roles may use which login option
-        $allowed = [
-            'student' => ['student'],
-            'faculty' => ['faculty'],
-            'staff' => ['registrar', 'admin', 'dean', 'president'],
-        ];
+        // Student number -> that student's email; email -> the same email; nothing found -> null
+        $email = LoginGate::emailFor($request->login);
 
-        // Students log in with their student number, everyone else with email
-        if ($request->portal === 'student') {
-            // Find the student, then use the email of their user account
-            $student = Rls::asSystem(fn () => Student::with('user')->where('student_number', $request->login)->first());
-            $email = $student?->user?->email;
-        } else {
-            $email = $request->login;
+        // Auth::attempt checks the email and the hashed password.
+        // Unknown account or wrong password: the SAME message, so it does not reveal which one was wrong.
+        if (! $email || ! Auth::attempt(['email' => $email, 'password' => $request->password])) {
+            return back()->withErrors(['login' => LoginGate::FAILED])->onlyInput('login');
         }
 
-        // Auth::attempt checks the email and the hashed password
-        if ($email && Auth::attempt(['email' => $email, 'password' => $request->password])) {
-            // Correct password, but is this role allowed on this login option?
-            if (! in_array($request->user()->role, $allowed[$request->portal])) {
-                // Wrong option: log the user out again
-                Auth::logout();
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
+        // New session id after login (protects against session fixation)
+        $request->session()->regenerate();
 
-                return redirect()->route('login', ['portal' => $request->portal])
-                    ->withErrors(['login' => 'This account cannot log in here. Choose the correct login option.']);
-            }
+        // Always go to the user's OWN dashboard. A page saved before login ("intended") could belong
+        // to another role (or be /staff or /admin), so it is forgotten and never used.
+        $request->session()->forget('url.intended');
 
-            // New session id after login (protects against session fixation)
-            $request->session()->regenerate();
-            return redirect()->intended('/dashboard');
-        }
-
-        // Same message for a wrong email or a wrong password (does not reveal which one)
-        return back()->withErrors(['login' => 'Invalid login or password.'])->onlyInput('login', 'portal');
+        return redirect()->route(LoginGate::homeRouteFor($request->user()->role));
     }
 
-    // Log out: clear the session and go back to the login page
+    // Log out: clear the session and go back to the one login page
     public function logout(Request $request)
     {
         Auth::logout();
         $request->session()->invalidate();       // destroy the session
         $request->session()->regenerateToken();  // new CSRF token
 
-        return redirect('/login');
+        return redirect()->route('login');
     }
 }

@@ -97,7 +97,8 @@ function Icon({ name }) {
   );
 }
 
-const DASH = { to: "/dashboard", label: "Dashboard", icon: "dashboard" };
+// The Dashboard link has no fixed "to": each user gets their OWN dashboard (user.home, sent by the server)
+const DASH = { label: "Dashboard", icon: "dashboard" };
 const STUDENTS = { to: "/students", label: "Students", icon: "students" };
 const PROGRAMS = { to: "/programs", label: "Programs", icon: "programs" };
 const USERS = { to: "/users", label: "Users", icon: "users" };
@@ -117,19 +118,21 @@ const PASSWORD = { to: "/password/change", label: "Change password", icon: "pass
 const SCHEDULING = { label: "Scheduling", icon: "calendar", children: [PROGRAMS, SUBJECTS, SECTIONS] };
 const ENROLLMENT = { label: "Enrollment", icon: "clipboard", children: [PERIODS, ENROLLMENTS, APPROVALS] };
 
+// Each role's menu (the Dashboard link is added in front of it, pointing to user.home)
 const MENU = {
-  student: [DASH, MY_SCHEDULE, MY_GRADES, MY_ENROLLMENT, ANNOUNCEMENTS],
-  faculty: [DASH, CLASSES, ANNOUNCEMENTS],
-  dean: [DASH, APPROVALS, ANNOUNCEMENTS],
-  president: [DASH, APPROVALS, ANNOUNCEMENTS],
-  registrar: [DASH, STUDENTS, SCHEDULING, ENROLLMENT, ANNOUNCEMENTS],
-  admin: [DASH, STUDENTS, SCHEDULING, ENROLLMENT, USERS, ANNOUNCEMENTS],
+  student: [MY_SCHEDULE, MY_GRADES, MY_ENROLLMENT, ANNOUNCEMENTS],
+  faculty: [CLASSES, ANNOUNCEMENTS],
+  dean: [APPROVALS, ANNOUNCEMENTS],
+  president: [APPROVALS, ANNOUNCEMENTS],
+  registrar: [STUDENTS, SCHEDULING, ENROLLMENT, ANNOUNCEMENTS],
+  admin: [STUDENTS, SCHEDULING, ENROLLMENT, USERS, ANNOUNCEMENTS],
 };
 
 export default function Layout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [openGroup, setOpenGroup] = useState(null); // which sidebar group is expanded
+  const [open, setOpen] = useState(() => window.innerWidth > 900); // sidebar: open on desktop, closed on phones
   const user = JSON.parse(localStorage.getItem("user") || "null");
 
   // On small screens, close the sidebar after choosing a page
@@ -142,9 +145,10 @@ export default function Layout() {
     if (!user) return;
     api("/me")
       .then((me) => {
-        if (!me) {
+        if (!me || !me.role) {
+          // The session on the server has ended: back to the one login page
           localStorage.clear();
-          navigate("/");
+          navigate("/login");
         } else {
           localStorage.setItem("user", JSON.stringify(me));
         }
@@ -153,16 +157,24 @@ export default function Layout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Not logged in: go to the one login page
   if (!user) {
-    return <Navigate to="/" />;
+    return <Navigate to="/login" replace />;
   }
 
-  // Same rule as the back-end: each role can only open its own pages
-  const menu = MENU[user.role] || [];
+  // A user saved before this change has no "home" yet: log in again once to get it
+  if (!user.home) {
+    localStorage.clear();
+    return <Navigate to="/login" replace />;
+  }
+
+  // Same rule as the back-end: each role can only open its own pages.
+  // Any other page (including another role's dashboard) sends the user back to their OWN dashboard.
+  const menu = [{ ...DASH, to: user.home }, ...(MENU[user.role] || [])];
   const pages = menu.flatMap((m) => m.children || [m]); // groups -> their pages
   const allowed = [...pages.map((m) => m.to), PASSWORD.to];
   if (!allowed.includes(pathname)) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={user.home} replace />;
   }
 
   async function logout() {
@@ -179,7 +191,7 @@ export default function Layout() {
       // ignore: the local session is cleared below anyway
     }
     localStorage.clear();
-    navigate("/");
+    navigate("/login"); // after logout: the one login page
   }
 
   const link = (item) => (

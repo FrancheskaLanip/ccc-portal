@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ClassSection;
 use App\Models\User;
 use App\Support\Credentials;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -26,13 +28,13 @@ class UserController extends Controller
         return view('users.create');
     }
 
-    // CREATE: save a new faculty, registrar or admin account
+    // CREATE: save a new faculty, registrar, admin, dean or president account
     public function store(Request $request)
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', Rule::in(['faculty', 'registrar', 'admin'])],   // students are made in the Students page
+            'role' => ['required', Rule::in(['faculty', 'registrar', 'admin', 'dean', 'president'])],   // students are made in the Students page
         ]);
 
         // A random password nobody knows. The person gets real credentials
@@ -60,7 +62,21 @@ class UserController extends Controller
             return back()->withErrors(['user' => 'You cannot delete your own account.']);
         }
 
-        $user->delete();
+        // A faculty who still handles class sections cannot be deleted
+        // (the database also blocks it: class_sections.faculty_id is ON DELETE RESTRICT)
+        if (ClassSection::where('faculty_id', $user->id)->exists()) {
+            return back()->withErrors(['user' => 'This faculty still has class sections. Reassign or delete those sections first.']);
+        }
+
+        try {
+            $user->delete();
+        } catch (QueryException $e) {
+            // Safety net: another table still points to this user (PostgreSQL foreign key error 23503)
+            if ($e->getCode() === '23503') {
+                return back()->withErrors(['user' => 'This account is still used by other records and cannot be deleted.']);
+            }
+            throw $e;
+        }
 
         return redirect()->route('users.index')->with('success', 'Account deleted.');
     }

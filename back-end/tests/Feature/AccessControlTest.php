@@ -117,13 +117,13 @@ class AccessControlTest extends TestCase
         }
     }
 
-    public function test_dean_logs_in_on_the_staff_page_only(): void
+    // There is one login for everyone now. An old "portal" value is simply ignored:
+    // the dean still lands on the dean dashboard (LoginGateTest tests every role).
+    public function test_dean_uses_the_one_login_and_gets_the_dean_dashboard(): void
     {
         $this->postJson('/api/login', ['login' => 'dean@ccc.test', 'password' => 'password', 'portal' => 'faculty'])
-            ->assertStatus(422);
-
-        $this->postJson('/api/login', ['login' => 'dean@ccc.test', 'password' => 'password', 'portal' => 'staff'])
             ->assertOk()
-            ->assertJsonPath('role', 'dean');
+            ->assertJsonPath('role', 'dean')
+            ->assertJsonPath('home', '/dean/dashboard');
     }
 }

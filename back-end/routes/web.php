@@ -19,14 +19,17 @@ use App\Http\Controllers\SelfEnrollmentController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\UserController;
+use App\Support\LoginGate;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-// The home page sends everyone to the login page
-Route::get('/', fn () => redirect('/login'));
+// The home page sends everyone to the ONE login page (the same page for every role)
+Route::get('/', fn () => redirect()->route('login'));
 
 // Pages for people who are NOT logged in yet ("guest" middleware)
 Route::middleware('guest')->group(function () {
-    // Show the login form, then check the login when it is submitted
+    // The ONE login page for every role: show the form, then check it when it is submitted.
+    // A logged-in user who opens /login is sent to their own dashboard (see bootstrap/app.php).
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login']);
 
@@ -41,8 +44,26 @@ Route::middleware('guest')->group(function () {
 // Pages only for logged-in users ("auth" middleware)
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-    // The dashboard needs data (a student's record), so a controller prepares it
-    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // THE GATE: one dashboard per role. "role:student" lets only students in; any other role gets 403,
+    // so another role's dashboard is never shown. All six use the same DashboardController and view,
+    // which already show each role its own content.
+    Route::get('/student/dashboard', [DashboardController::class, 'index'])->middleware('role:student')->name('student.dashboard');
+    Route::get('/faculty/dashboard', [DashboardController::class, 'index'])->middleware('role:faculty')->name('faculty.dashboard');
+    Route::get('/registrar/dashboard', [DashboardController::class, 'index'])->middleware('role:registrar')->name('registrar.dashboard');
+    Route::get('/dean/dashboard', [DashboardController::class, 'index'])->middleware('role:dean')->name('dean.dashboard');
+    Route::get('/president/dashboard', [DashboardController::class, 'index'])->middleware('role:president')->name('president.dashboard');
+    Route::get('/admin/dashboard', [DashboardController::class, 'index'])->middleware('role:admin')->name('admin.dashboard');
+
+    // The old /dashboard URL sends each user to their OWN dashboard, so old links keep working.
+    // reflash() keeps a message such as "Password changed." for the next page.
+    Route::get('/dashboard', function (Request $request) {
+        /** @var \Illuminate\Session\Store $session  (the real session class, which has reflash()) */
+        $session = $request->session();
+        $session->reflash();
+
+        return redirect()->route(LoginGate::homeRouteFor($request->user()->role));
+    })->name('dashboard');
 
     // Any logged-in user can change their own password
     Route::get('/password/change', [PasswordController::class, 'edit'])->name('password.change');
@@ -114,8 +135,8 @@ use App\Http\Controllers\Api;
 // Every URL here starts with /api (example: /api/students)
 Route::prefix('api')->group(function () {
     // Open routes: no login needed
-    Route::get('/me', [Api\AuthController::class, 'me']);          // who is logged in?
-    Route::post('/login', [Api\AuthController::class, 'login']);
+    Route::get('/me', [Api\AuthController::class, 'me']);          // who is logged in? (+ "home": their dashboard)
+    Route::post('/login', [Api\AuthController::class, 'login']);   // the ONE login for every role
     Route::post('/forgot-password', [Api\AuthController::class, 'forgot'])->middleware('throttle:6,1');
     Route::post('/reset-password', [Api\AuthController::class, 'reset'])->middleware('throttle:6,1');
 

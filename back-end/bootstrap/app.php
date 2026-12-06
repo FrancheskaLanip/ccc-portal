@@ -2,6 +2,7 @@
 
 // APP SETUP: tells Laravel where the routes are and registers our middleware.
 
+use App\Support\LoginGate;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,6 +20,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
         ]);
+
+        // "guest" pages (like /login): a logged-in user is sent to their OWN dashboard.
+        // The same helper decides it as the login itself (LoginGate::homeRouteFor).
+        $middleware->redirectUsersTo(fn (Request $request) => LoginGate::homeUrlFor($request->user()->role));
 
         // SetDatabaseUser must run BEFORE route-model binding (SubstituteBindings),
         // so the database knows who the user is when it looks up the student.
