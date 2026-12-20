@@ -64,8 +64,7 @@ still hold if someone bypasses the application.
 
 Shared features:
 
-- Three login pages: **Student**, **Faculty** and **Staff** (registrar, admin, dean, president). Using the wrong one shows an error.
-- Students sign in with their **student number** (`CCC-YYYY-NNNN`); everyone else signs in with **email**.
+- **One login page for every role.** Students type their **student number** (`CCC-YYYY-NNNN`); everyone else types their **email**. After login, each role goes to its own dashboard, and a role that opens another role's page gets **403**. Wrong credentials always show the same message.
 - Password recovery by email:
   1. The first *Forgot password* request of a new account emails its login credentials (accounts made by the registrar or admin start with a random password nobody knows).
   2. Later requests email a **6-digit code**: stored hashed, expires in 15 minutes, 5 attempts, single use.
@@ -82,7 +81,7 @@ Shared features:
 | Database | PostgreSQL 17 (local), Supabase PostgreSQL (production) |
 | Front-end | React 19, Vite 8, react-router-dom 7, plain CSS |
 | Authentication | Laravel session cookie + CSRF token |
-| Tests | PHPUnit (73 tests) on a separate PostgreSQL test database |
+| Tests | PHPUnit (83 tests) on a separate PostgreSQL test database |
 | Development mail | Mailpit (SMTP port 1025, inbox at http://localhost:8025) |
 
 ## 4. How the System Works
@@ -342,16 +341,16 @@ REST API roles (`anon`, `authenticated`) on our tables. Our app does not use the
 
 All seeded accounts use the password `password`.
 
-| Role | Login | Login page |
-|------|-------|-----------|
-| Admin | `admin@ccc.test` | Staff |
-| Registrar | `registrar@ccc.test` | Staff |
-| Dean | `dean@ccc.test` | Staff |
-| President | `president@ccc.test` | Staff |
-| Faculty | `faculty@ccc.test` | Faculty |
-| Faculty (second) | `faculty2@ccc.test` | Faculty |
-| Student (Juan Dela Cruz, BSPA) | `CCC-2026-0001` | Student |
-| Student (Maria Santos, BSM) | `CCC-2026-0002` | Student |
+| Role | Login (same login page for all) |
+|------|-------|
+| Admin | `admin@ccc.test` |
+| Registrar | `registrar@ccc.test` |
+| Dean | `dean@ccc.test` |
+| President | `president@ccc.test` |
+| Faculty | `faculty@ccc.test` |
+| Faculty (second) | `faculty2@ccc.test` |
+| Student (Juan Dela Cruz, BSPA) | `CCC-2026-0001` (or `student@ccc.test`) |
+| Student (Maria Santos, BSM) | `CCC-2026-0002` (or `student2@ccc.test`) |
 
 Seed data: two programs (BSPA, BSM), subjects and class sections for the 1st and 2nd semester of 2026-2027,
 both students enrolled in the 1st semester (by the registrar), sample grades and announcements.
@@ -404,7 +403,7 @@ Who creates which account:
 
 ## 13. Automated Tests (PHPUnit)
 
-**73 tests, 371 assertions**, all passing.
+**83 tests, 598 assertions** (79 feature tests in 9 files and 4 unit tests), all passing.
 
 ### 13.1 How the tests are set up
 
@@ -427,10 +426,11 @@ php artisan test
 | File | Type | What it proves |
 |------|------|----------------|
 | `Unit/ClassSectionScheduleTest` | Unit | Model helpers (schedule text, TBA, labels) and that approval columns are not mass assignable. No database, no HTTP |
+| `Feature/LoginGateTest` | Feature | One login page and one API login for every role; each role lands on its own dashboard and gets 403 on the others; the old dashboard URL redirects; after logout the dashboard is closed; wrong credentials always show the same message |
 | `Feature/ProgramCrudTest` | Feature | **CRUD entity 1**: create, read, update, delete; validation (missing, duplicate); a program with students cannot be deleted; only staff; guests blocked |
 | `Feature/StudentCrudTest` | Feature | **CRUD entity 2**; validation of the student number and duplicates; **mass assignment cannot make an admin**; RLS: a student reads only their own row |
 | `Feature/UserManagementTest` | Feature | Admin creates dean/president accounts; invalid roles rejected; a faculty with sections or your own account cannot be deleted |
-| `Feature/AccessControlTest` | Feature | 403 on other faculty's sections (web and API); students cannot see each other's rows or requests; each role only reaches its own pages and login page |
+| `Feature/AccessControlTest` | Feature | 403 on other faculty's sections (web and API); students cannot see each other's rows or requests; each role only reaches its own pages |
 | `Feature/ApprovalFlowTest` | Feature | The full flow in order; no role can skip a step (also **directly in the database**); rejection needs a remark; one open request per term; each queue shows only its own step |
 | `Feature/EnrollmentPeriodTest` | Feature | Requests refused while closed (also by the database); registrar manages periods and can still enroll directly |
 | `Feature/EnrollmentRulesTest` | Feature | Same term only; no duplicates; full sections; schedule conflicts; unit limit (also in the database); own program only; first-year first-semester rule |
@@ -781,13 +781,18 @@ php artisan tinker
 
 | | |
 |---|---|
-| ![Home](docs/screenshots/react-home.png) Home | ![Student login](docs/screenshots/react-login-student.png) Student login |
-| ![Faculty login](docs/screenshots/react-login-faculty.png) Faculty login | ![Staff login](docs/screenshots/react-login-staff.png) Staff login |
-| ![Forgot password](docs/screenshots/react-forgot-password.png) Forgot password | ![Reset password](docs/screenshots/react-reset-password.png) Reset password |
+| ![Login (one page for every role)](docs/screenshots/react-login.png) Login (one page for every role) | ![Forgot password](docs/screenshots/react-forgot-password.png) Forgot password |
 | ![Student dashboard](docs/screenshots/react-dashboard-student.png) Student dashboard | ![Faculty dashboard](docs/screenshots/react-dashboard-faculty.png) Faculty dashboard |
+| ![Dean dashboard](docs/screenshots/react-dashboard-dean.png) Dean dashboard | ![President dashboard](docs/screenshots/react-dashboard-president.png) President dashboard |
 | ![Registrar dashboard](docs/screenshots/react-dashboard-registrar.png) Registrar dashboard | ![Admin dashboard](docs/screenshots/react-dashboard-admin.png) Admin dashboard |
+| ![My Schedule (student)](docs/screenshots/react-my-schedule.png) My Schedule (student) | ![My Grades (student)](docs/screenshots/react-my-grades.png) My Grades (student) |
+| ![My Enrollment (student)](docs/screenshots/react-my-enrollment.png) My Enrollment (student) | ![My Classes (faculty)](docs/screenshots/react-my-classes.png) My Classes (faculty) |
+| ![Announcements (student)](docs/screenshots/react-announcements-student.png) Announcements (student) | ![Announcements (registrar)](docs/screenshots/react-announcements-registrar.png) Announcements (registrar) |
 | ![Students](docs/screenshots/react-students.png) Students | ![Programs](docs/screenshots/react-programs.png) Programs |
-| ![Users](docs/screenshots/react-users.png) Users (admin only) | ![Change password](docs/screenshots/react-change-password.png) Change password |
+| ![Subjects](docs/screenshots/react-subjects.png) Subjects | ![Class Sections](docs/screenshots/react-class-sections.png) Class Sections |
+| ![Enrollments (registrar)](docs/screenshots/react-enrollments.png) Enrollments (registrar) | ![Approvals (dean)](docs/screenshots/react-approvals-dean.png) Approvals (dean) |
+| ![Approvals (president)](docs/screenshots/react-approvals-president.png) Approvals (president) | ![Users (admin only)](docs/screenshots/react-users.png) Users (admin only) |
+| ![Change password](docs/screenshots/react-change-password.png) Change password |  |
 
 ### Database administration
 
